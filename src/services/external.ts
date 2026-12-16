@@ -1,0 +1,186 @@
+import { z } from "zod";
+import { db } from "../lib/db";
+export const https = z.url({ protocol: /^https$/ });
+export class Unavailable extends Error {}
+const key = (v?: string) => {
+  if (!v) throw new Unavailable();
+  return v;
+};
+async function request<T>(
+  action: string,
+  url: string,
+  schema: z.ZodType<T>,
+  headers?: Record<string, string>,
+  body?: object,
+) {
+  let success = false;
+  try {
+    for (let i = 0; i < 2; i++) {
+      const response = await fetch(url, {
+        method: body ? "POST" : "GET",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify(body),
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(6000),
+      });
+      if (response.ok) {
+        const result = schema.parse(await response.json());
+        success = true;
+        return result;
+      }
+      if (response.status < 500 || body) break;
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+    throw new Unavailable();
+  } catch {
+    throw new Unavailable();
+  } finally {
+    if (process.env.DATABASE_URL)
+      await db.apiRequestLog
+        .create({ data: { action, success } })
+        .catch(() => null);
+  }
+}
+const str = z.string(),
+  texts = z.array(str).optional();
+export async function rx(q: string) {
+  const data = await request(
+    "RxNorm",
+    "https://rxnav.nlm.nih.gov/REST/drugs.json?name=" + encodeURIComponent(q),
+    z.object({
+      drugGroup: z.object({
+        conceptGroup: z
+          .array(
+            z.object({
+              tty: str,
+              conceptProperties: z
+                .array(z.object({ name: str, rxcui: str }))
+                .optional(),
+            }),
+          )
+          .optional(),
+      }),
+    }),
+  );
+  return (
+    data.drugGroup.conceptGroup
+      ?.flatMap(
+        (g) => g.conceptProperties?.map((p) => ({ ...p, type: g.tty })) ?? [],
+      )
+      .slice(0, 12) ?? []
+  );
+}
+export async function label(rxcui: string) {
+  const params = new URLSearchParams({
+    search: 'openfda.rxcui:"' + rxcui + '"',
+    limit: "1",
+  });
+  if (process.env.OPENFDA_API_KEY)
+    params.set("api_key", process.env.OPENFDA_API_KEY);
+  const data = await request(
+    "openFDA",
+    "https://api.fda.gov/drug/label.json?" + params,
+    z.object({
+      results: z.array(
+        z.object({
+          openfda: z.object({ rxcui: z.array(str) }),
+          warnings: texts,
+          boxed_warning: texts,
+          indications_and_usage: texts,
+          contraindications: texts,
+          adverse_reactions: texts,
+          drug_interactions: texts,
+        }),
+      ),
+    }),
+  );
+  return (
+    data.results.find(
+      (r) => r.openfda.rxcui.length === 1 && r.openfda.rxcui[0] === rxcui,
+    ) ?? null
+  );
+}
+export async function listings(q: string) {
+  const data = await request(
+    "Serper",
+    "https://google.serper.dev/search",
+    z.object({ organic: z.array(z.object({ title: str, link: https })) }),
+    { "X-API-KEY": key(process.env.SERPER_API_KEY) },
+    { q: q + " pharmacy India", gl: "in" },
+  );
+  return data.organic.filter((x) =>
+    /(^|\.)(1mg\.com|pharmeasy\.in|netmeds\.com|apollopharmacy\.in)$/.test(
+      new URL(x.link).hostname,
+    ),
+  );
+}
+export async function places(
+  q: string,
+  coords?: { latitude: number; longitude: number },
+) {
+  const data = await request(
+    "Google Maps",
+    "https://places.googleapis.com/v1/places:searchText",
+    z.object({
+      places: z
+        .array(
+          z.object({
+            displayName: z.object({ text: str }),
+            formattedAddress: str.optional(),
+            nationalPhoneNumber: str.optional(),
+            googleMapsUri: https.optional(),
+            location: z
+              .object({ latitude: z.number(), longitude: z.number() })
+              .optional(),
+            regularOpeningHours: z
+              .object({ weekdayDescriptions: texts })
+              .optional(),
+          }),
+        )
+        .optional(),
+    }),
+    {
+      "X-Goog-Api-Key": key(process.env.GOOGLE_MAPS_API_KEY),
+      "X-Goog-FieldMask":
+        "places.location,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.googleMapsUri,places.regularOpeningHours.weekdayDescriptions",
+    },
+    {
+      textQuery: coords ? "pharmacy" : "pharmacies in " + q + ", India",
+      includedType: "pharmacy",
+      strictTypeFiltering: true,
+      ...(coords
+        ? {
+            locationBias: { circle: { center: coords, radius: 5000 } },
+            rankPreference: "DISTANCE",
+          }
+        : {}),
+    },
+  );
+  return (data.places ?? []).map(({ location, ...place }) => {
+    if (!coords || !location) return { ...place, distanceKm: null };
+    const rad = Math.PI / 180;
+    const a =
+      Math.sin(((location.latitude - coords.latitude) * rad) / 2) ** 2 +
+      Math.cos(coords.latitude * rad) *
+        Math.cos(location.latitude * rad) *
+        Math.sin(((location.longitude - coords.longitude) * rad) / 2) ** 2;
+    return {
+      ...place,
+      distanceKm: (12742 * Math.asin(Math.min(1, Math.sqrt(a)))).toFixed(1),
+    };
+  });
+}
+export async function government() {
+  const id = z.uuid().parse(key(process.env.DATA_GOV_RESOURCE));
+  return (
+    await request(
+      "data.gov.in",
+      "https://api.data.gov.in/resource/" +
+        id +
+        "?format=json&limit=100&api-key=" +
+        encodeURIComponent(key(process.env.DATA_GOV_API_KEY)),
+      z.object({ records: z.array(z.record(str, z.unknown())) }),
+    )
+  ).records;
+}

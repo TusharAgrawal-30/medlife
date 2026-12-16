@@ -1,0 +1,80 @@
+import { notFound, redirect } from "next/navigation";
+import dynamic from "next/dynamic";
+import { current, Failure } from "@/services/auth";
+import { Directory, Results, Detail } from "@/components/Directory";
+import { Account, Dashboard } from "@/components/Account";
+const Admin = dynamic(() => import("@/components/Admin"));
+export default async function Page({
+  params,
+  searchParams,
+}: PageProps<"/[...path]">) {
+  const { path } = await params,
+    [p, id] = path,
+    { q } = await searchParams;
+  if (path.length > 2) notFound();
+  if (
+    [
+      "medicines",
+      "schemes",
+      "pharmacies",
+      "availability",
+      "alternatives",
+    ].includes(p)
+  ) {
+    const type =
+      p === "availability"
+        ? "pharmacies"
+        : p === "alternatives"
+          ? "medicines"
+          : p;
+    return id ? (
+      <Detail path={type + "/" + encodeURIComponent(id)} />
+    ) : (
+      <Directory
+        key={p + q}
+        type={type}
+        initial={typeof q === "string" ? q : ""}
+      />
+    );
+  }
+  if (id) notFound();
+  if (["register", "login", "forgot", "confirm"].includes(p))
+    return <Account mode={p} email="" name="" />;
+  if (
+    !["saved", "profile", "settings", "dashboard", "reset", "admin"].includes(p)
+  )
+    notFound();
+  const user = await current(p === "admin", true).catch((e) => {
+    if (e instanceof Failure && e.status === 401) redirect("/login");
+    return null;
+  });
+  if (!user)
+    return (
+      <article>
+        <h2>Access unavailable</h2>Check account permissions and service
+        configuration.
+      </article>
+    );
+  if (p === "admin") return <Admin />;
+  if (p === "dashboard")
+    return (
+      <>
+        <Dashboard name={user.name} />
+        <h2>Explore healthcare schemes</h2>
+        <Results path="schemes" featured />
+      </>
+    );
+  if (p === "saved")
+    return (
+      <>
+        <h1>Saved items</h1>
+        {["medicines", "schemes"].map((k) => (
+          <section key={k}>
+            <h2>{k}</h2>
+            <Results path={"saved/" + k} saved />
+          </section>
+        ))}
+      </>
+    );
+  return <Account mode={p} name={user.name} email={user.email ?? ""} />;
+}

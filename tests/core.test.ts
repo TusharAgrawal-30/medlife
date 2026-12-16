@@ -1,0 +1,155 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { NextRequest } from "next/server";
+import { GET, POST } from "../src/app/api/[...path]/route";
+import { batch } from "../src/services/catalog";
+import { authorize } from "../src/services/auth";
+import { label, rx } from "../src/services/external";
+for (const key of [
+  "DATABASE_URL",
+  "NEXT_PUBLIC_SUPABASE_URL",
+  "GOOGLE_MAPS_API_KEY",
+  "SERPER_API_KEY",
+  "CRON_SECRET",
+])
+  delete process.env[key];
+const row = {
+  id: "test",
+  kind: "schemes",
+  name: "Fixture",
+  source: "https://example.org",
+  category: "Test",
+};
+test("validate and deduplicate controlled imports", () => {
+  assert.equal(batch([row, row]).length, 1);
+  assert.equal(
+    batch(
+      "id,kind,name,source,category\ntest,schemes,Fixture,https://example.org,Test",
+    )[0].id,
+    "test",
+  );
+  for (const fields of [
+    { source: "javascript:alert(1)" },
+    { kind: "unknown" },
+    { status: "PUBLISHED" },
+    { details: { price: { paise: -1 } } },
+  ])
+    assert.throws(() => batch([{ ...row, ...fields }]));
+});
+test("role and suspension checks", () => {
+  assert.throws(() => authorize({ active: true, role: "USER" }, true));
+  assert.throws(() => authorize({ active: false, role: "ADMIN" }, false));
+  authorize({ active: true, role: "ADMIN" }, true);
+});
+test("API validation, private access, missing credentials and CSRF", async () => {
+  for (const [path, expected] of Object.entries({
+    "medicines?page=-1": 400,
+    "schemes?sort=invalid": 400,
+    "admin/users": 503,
+    "saved/medicines": 503,
+    "availability?q=test": 503,
+    "pharmacies/nearby?q=test": 503,
+    cron: 403,
+  })) {
+    const result = await GET(
+      new NextRequest("https://example.org/api/" + path),
+    );
+    assert.equal(result.status, expected, path);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+  }
+  assert.equal(
+    (
+      await POST(
+        new NextRequest("https://example.org/api/auth/login", {
+          method: "POST",
+        }),
+      )
+    ).status,
+    403,
+  );
+});
+test("RxNorm concepts, provider failures and ambiguous labels", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      drugGroup: {
+        conceptGroup: [
+          { tty: "SCD", conceptProperties: [{ name: "Fixture", rxcui: "1" }] },
+        ],
+      },
+    }),
+  );
+  assert.equal((await rx("Fixture"))[0].rxcui, "1");
+  mock.mock.mockImplementation(async () =>
+    Response.json({ results: [{ openfda: { rxcui: ["1", "2"] } }] }),
+  );
+  assert.equal(await label("1"), null);
+  mock.mock.mockImplementation(async () => Response.json({}, { status: 403 }));
+  await assert.rejects(rx("Fixture"));
+});
+test("Postgres migration, empty catalogue, draft isolation and save ownership", async () => {
+  const pg = new PGlite();
+  try {
+    await pg.exec(
+      readFileSync("prisma/migrations/001_init/migration.sql", "utf8"),
+    );
+    const search = `SELECT id FROM "Listing" WHERE status='PUBLISHED' AND "verifiedAt" IS NOT NULL AND generic ILIKE '%fixture%'`;
+    assert.deepEqual((await pg.query(search)).rows, []);
+    await pg.exec(`INSERT INTO "DataSource"(id,url,"updatedAt") VALUES ('s','https://example.org',now());
+ INSERT INTO "Listing"(id,kind,name,category,region,authority,manufacturer,generic,details,"sourceId","updatedAt") VALUES ('m','medicines','Test','test','','','','Fixture','{}','s',now());`);
+    assert.deepEqual((await pg.query(search)).rows, []);
+    await pg.exec(`UPDATE "Listing" SET status='PUBLISHED',"verifiedAt"=now();
+ INSERT INTO "UserProfile"(id,"updatedAt") VALUES ('a',now()),('b',now());
+ INSERT INTO "SavedMedicine"(id,"userId","itemId","updatedAt") VALUES ('1','a','m',now());
+ DELETE FROM "SavedMedicine" WHERE "userId"='b' AND "itemId"='m';`);
+    assert.equal((await pg.query(search)).rows.length, 1);
+    assert.equal(
+      (await pg.query('SELECT * FROM "SavedMedicine"')).rows.length,
+      1,
+    );
+    await assert.rejects(
+      pg.exec(
+        `INSERT INTO "SavedMedicine"(id,"userId","itemId","updatedAt") VALUES ('2','a','m',now())`,
+      ),
+    );
+  } finally {
+    await pg.close();
+  }
+});
+test("listing and pharmacy boundaries, data.gov response and provider errors", async (t) => {
+  const { places, listings, government } =
+    await import("../src/services/external");
+  process.env.SERPER_API_KEY = "test";
+  process.env.GOOGLE_MAPS_API_KEY = "test";
+  process.env.DATA_GOV_API_KEY = "test";
+  process.env.DATA_GOV_RESOURCE = "12345678-1234-4123-8123-123456789012";
+  const mocked = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      organic: [
+        { title: "Result", link: "https://www.1mg.com/", snippet: "in stock" },
+        { title: "Unsupported", link: "https://other.example.org/" },
+      ],
+    }),
+  );
+  assert.deepEqual(await listings("test"), [
+    { title: "Result", link: "https://www.1mg.com/" },
+  ]);
+  mocked.mock.mockImplementation(async () =>
+    Response.json({
+      places: [
+        {
+          displayName: { text: "Fixture" },
+          googleMapsUri: "https://maps.google.com/",
+        },
+      ],
+    }),
+  );
+  assert.equal((await places("test")).length, 1);
+  mocked.mock.mockImplementation(async () => Response.json({ records: [row] }));
+  assert.deepEqual(await government(), [row]);
+  mocked.mock.mockImplementation(async () =>
+    Response.json({ organic: [{ title: "Bad", link: "javascript:alert(1)" }] }),
+  );
+  await assert.rejects(listings("test"));
+});

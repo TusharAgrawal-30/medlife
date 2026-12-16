@@ -1,0 +1,382 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum Status {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Kind {
+  medicines
+  schemes
+  pharmacies
+}
+
+model UserProfile {
+  id              String           @id @default(cuid())
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  name            String           @default("")
+  role            UserRole         @default(USER)
+  active          Boolean          @default(true)
+  userpreferences UserPreferences? @relation("UserPreferencesuser")
+  searchhistory   SearchHistory[]  @relation("SearchHistoryuser")
+  savedmedicine   SavedMedicine[]  @relation("SavedMedicineuser")
+  savedscheme     SavedScheme[]    @relation("SavedSchemeuser")
+}
+
+model DataSource {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  url       String    @unique
+  records   Listing[] @relation("Listingsource")
+}
+
+model Listing {
+  id               String                @id @default(cuid())
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  kind             Kind
+  name             String
+  category         String
+  region           String
+  authority        String
+  manufacturer     String
+  generic          String
+  details          Json
+  status           Status                @default(DRAFT)
+  verifiedAt       DateTime?
+  sourceId         String
+  source           DataSource            @relation("Listingsource", fields: [sourceId], references: [id], onDelete: Cascade)
+  savedmedicine    SavedMedicine[]       @relation("SavedMedicineitem")
+  savedscheme      SavedScheme[]         @relation("SavedSchemeitem")
+  medicine         Medicine?             @relation("Medicineitem")
+  healthcarescheme HealthcareScheme?     @relation("HealthcareSchemeitem")
+  pharmacy         Pharmacy?             @relation("Pharmacyitem")
+  incoming         MedicineAlternative[] @relation("MedicineAlternativetarget")
+  stock            PharmacyInventory[]   @relation("PharmacyInventoryproduct")
+
+  @@index([kind, status, name])
+  @@index([kind, category])
+  @@index([sourceId])
+}
+
+model UserPreferences {
+  id        String      @id @default(cuid())
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  language  String
+  userId    String      @unique
+  user      UserProfile @relation("UserPreferencesuser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model SearchHistory {
+  id        String      @id @default(cuid())
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  query     String
+  userId    String
+  user      UserProfile @relation("SearchHistoryuser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model SavedMedicine {
+  id        String      @id @default(cuid())
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  userId    String
+  user      UserProfile @relation("SavedMedicineuser", fields: [userId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      Listing     @relation("SavedMedicineitem", fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemId])
+  @@index([userId])
+  @@index([itemId])
+}
+
+model SavedScheme {
+  id        String      @id @default(cuid())
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  userId    String
+  user      UserProfile @relation("SavedSchemeuser", fields: [userId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      Listing     @relation("SavedSchemeitem", fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemId])
+  @@index([userId])
+  @@index([itemId])
+}
+
+model MedicineCategory {
+  id        String     @id @default(cuid())
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  name      String     @unique
+  entries   Medicine[] @relation("Medicinecategory")
+}
+
+model Manufacturer {
+  id        String     @id @default(cuid())
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  name      String     @unique
+  products  Medicine[] @relation("Medicinemanufacturer")
+}
+
+model ActiveIngredient {
+  id        String               @id @default(cuid())
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  name      String               @unique
+  uses      MedicineIngredient[] @relation("MedicineIngredientingredient")
+}
+
+model SchemeCategory {
+  id        String             @id @default(cuid())
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  name      String             @unique
+  entries   HealthcareScheme[] @relation("HealthcareSchemecategory")
+}
+
+model Medicine {
+  id                  String                @id @default(cuid())
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  strength            String
+  form                String
+  itemId              String                @unique
+  item                Listing               @relation("Medicineitem", fields: [itemId], references: [id], onDelete: Cascade)
+  categoryId          String
+  category            MedicineCategory      @relation("Medicinecategory", fields: [categoryId], references: [id], onDelete: Cascade)
+  manufacturerId      String?
+  manufacturer        Manufacturer?         @relation("Medicinemanufacturer", fields: [manufacturerId], references: [id], onDelete: Cascade)
+  medicineingredient  MedicineIngredient[]  @relation("MedicineIngredientparent")
+  medicinealternative MedicineAlternative[] @relation("MedicineAlternativeparent")
+  medicineprice       MedicinePrice[]       @relation("MedicinePriceparent")
+  medicinetranslation MedicineTranslation[] @relation("MedicineTranslationparent")
+
+  @@index([itemId])
+  @@index([categoryId])
+  @@index([manufacturerId])
+}
+
+model HealthcareScheme {
+  id                String              @id @default(cuid())
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  application       String?
+  itemId            String              @unique
+  item              Listing             @relation("HealthcareSchemeitem", fields: [itemId], references: [id], onDelete: Cascade)
+  categoryId        String
+  category          SchemeCategory      @relation("HealthcareSchemecategory", fields: [categoryId], references: [id], onDelete: Cascade)
+  schemetranslation SchemeTranslation[] @relation("SchemeTranslationparent")
+  schemeeligibility SchemeEligibility[] @relation("SchemeEligibilityparent")
+  schemebenefit     SchemeBenefit[]     @relation("SchemeBenefitparent")
+
+  @@index([itemId])
+  @@index([categoryId])
+}
+
+model Pharmacy {
+  id                String              @id @default(cuid())
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  phone             String?
+  itemId            String              @unique
+  item              Listing             @relation("Pharmacyitem", fields: [itemId], references: [id], onDelete: Cascade)
+  pharmacylocation  PharmacyLocation[]  @relation("PharmacyLocationparent")
+  pharmacyinventory PharmacyInventory[] @relation("PharmacyInventoryparent")
+
+  @@index([itemId])
+}
+
+model MedicineIngredient {
+  id           String           @id @default(cuid())
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  parentId     String
+  parent       Medicine         @relation("MedicineIngredientparent", fields: [parentId], references: [id], onDelete: Cascade)
+  ingredientId String
+  ingredient   ActiveIngredient @relation("MedicineIngredientingredient", fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, ingredientId])
+  @@index([parentId])
+  @@index([ingredientId])
+}
+
+model MedicineAlternative {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  verifiedAt DateTime
+  parentId   String
+  parent     Medicine @relation("MedicineAlternativeparent", fields: [parentId], references: [id], onDelete: Cascade)
+  targetId   String
+  target     Listing  @relation("MedicineAlternativetarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, targetId])
+  @@index([parentId])
+  @@index([targetId])
+}
+
+model MedicinePrice {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  paise      Int
+  pack       String
+  verifiedAt DateTime
+  parentId   String
+  parent     Medicine @relation("MedicinePriceparent", fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId])
+}
+
+model MedicineTranslation {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  language  String
+  text      Json
+  parentId  String
+  parent    Medicine @relation("MedicineTranslationparent", fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, language])
+  @@index([parentId])
+}
+
+model SchemeTranslation {
+  id        String           @id @default(cuid())
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  language  String
+  text      Json
+  parentId  String
+  parent    HealthcareScheme @relation("SchemeTranslationparent", fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, language])
+  @@index([parentId])
+}
+
+model SchemeEligibility {
+  id        String           @id @default(cuid())
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  text      String
+  parentId  String
+  parent    HealthcareScheme @relation("SchemeEligibilityparent", fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId])
+}
+
+model SchemeBenefit {
+  id        String           @id @default(cuid())
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  text      String
+  parentId  String
+  parent    HealthcareScheme @relation("SchemeBenefitparent", fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId])
+}
+
+model PharmacyLocation {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  address   String
+  parentId  String
+  parent    Pharmacy @relation("PharmacyLocationparent", fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId])
+}
+
+model PharmacyInventory {
+  id            String          @id @default(cuid())
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  available     Boolean
+  verifiedAt    DateTime
+  parentId      String
+  parent        Pharmacy        @relation("PharmacyInventoryparent", fields: [parentId], references: [id], onDelete: Cascade)
+  pharmacyprice PharmacyPrice[] @relation("PharmacyPriceparent")
+  productId     String
+  product       Listing         @relation("PharmacyInventoryproduct", fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, productId])
+  @@index([parentId])
+  @@index([productId])
+}
+
+model PharmacyPrice {
+  id         String            @id @default(cuid())
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  paise      Int
+  pack       String
+  verifiedAt DateTime
+  parentId   String
+  parent     PharmacyInventory @relation("PharmacyPriceparent", fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId])
+}
+
+model ApiCache {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  payload   Json
+  expires   DateTime
+}
+
+model ApiRequestLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  action    String
+  success   Boolean
+  actor     String?
+
+  @@index([createdAt])
+}
+
+model SyncLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  action    String
+  success   Boolean
+  actor     String?
+
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  action    String
+  success   Boolean
+  actor     String?
+
+  @@index([createdAt])
+}
