@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Camera } from "lucide-react";
 
 export function ScanPack({ choose }: { choose: (value: string) => void }) {
@@ -7,9 +7,65 @@ export function ScanPack({ choose }: { choose: (value: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<string[]>([]);
-  async function scan(file: File) {
+  const video = useRef<HTMLVideoElement>(null);
+  const photo = useRef<HTMLCanvasElement>(null);
+  const [mode, setMode] = useState<"idle" | "live" | "review">("idle");
+  useEffect(() => {
+    if (mode !== "live") return;
+    const player = video.current!;
+    let disposed = false;
+    let stream: MediaStream | undefined;
+    const close = () => stream?.getTracks().forEach((t) => t.stop());
+    function cancel() {
+      setMode("idle");
+      setNote("");
+    }
+    async function start() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+          },
+          audio: false,
+        });
+        if (disposed) {
+          close();
+          return;
+        }
+        player.srcObject = stream;
+        await player.play();
+        if (!disposed)
+          setNote("Centre the printed name and strength, then capture.");
+      } catch {
+        if (!disposed) {
+          setMode("idle");
+          setNote("Camera unavailable. Allow camera access or choose a photo.");
+        }
+      }
+    }
+    void start();
+    document.addEventListener("visibilitychange", cancel);
+    return () => {
+      disposed = true;
+      close();
+      player.srcObject = null;
+      document.removeEventListener("visibilitychange", cancel);
+    };
+  }, [mode]);
+  function capture() {
+    const v = video.current!,
+      c = photo.current!;
+    if (!v.videoWidth) return setNote("Wait for the camera preview.");
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext("2d")!.drawImage(v, 0, 0);
+    setMode("review");
+    setNote("Check that the text is in focus.");
+  }
+  async function scan(file: File | HTMLCanvasElement) {
     setLines([]);
-    if (file.size > 15 * 1024 * 1024)
+    if (file instanceof File && file.size > 15 * 1024 * 1024)
       return setNote("Please use a photo smaller than 15 MB.");
     setBusy(true);
     setNote("Reading the pack on this device…");
@@ -56,7 +112,6 @@ export function ScanPack({ choose }: { choose: (value: string) => void }) {
         ref={input}
         type="file"
         accept="image/*"
-        capture="environment"
         aria-label="Medicine pack photo"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -64,13 +119,87 @@ export function ScanPack({ choose }: { choose: (value: string) => void }) {
           if (file) void scan(file);
         }}
       />
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => input.current?.click()}
-      >
-        <Camera size={18} aria-hidden /> Scan medicine pack
-      </button>
+      {mode === "live" && (
+        <video
+          ref={video}
+          muted
+          playsInline
+          aria-label="Camera preview"
+          style={{ width: "100%", maxHeight: "45vh" }}
+        />
+      )}
+      <canvas
+        ref={photo}
+        hidden={mode !== "review"}
+        aria-label="Captured medicine pack"
+        style={{ maxWidth: "100%", maxHeight: "45vh" }}
+      />
+      <div className="row">
+        {mode === "idle" && (
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setLines([]);
+                setNote("Starting camera…");
+                setMode("live");
+              }}
+            >
+              <Camera size={18} aria-hidden /> Scan medicine pack
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => input.current?.click()}
+            >
+              Choose photo
+            </button>
+          </>
+        )}
+        {mode === "live" && (
+          <button type="button" onClick={capture}>
+            Capture photo
+          </button>
+        )}
+        {mode === "review" && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("idle");
+                void scan(photo.current!).finally(() => {
+                  if (photo.current) photo.current.width = 0;
+                });
+              }}
+            >
+              Read label
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                photo.current!.width = 0;
+                setNote("Starting camera…");
+                setMode("live");
+              }}
+            >
+              Retake
+            </button>
+          </>
+        )}
+        {mode !== "idle" && (
+          <button
+            type="button"
+            onClick={() => {
+              photo.current!.width = 0;
+              setMode("idle");
+              setNote("");
+            }}
+          >
+            Cancel
+          </button>
+        )}
+      </div>
       <small>
         Photograph the printed English name only. The photo stays on your
         device.
