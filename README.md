@@ -107,3 +107,11 @@ The local limiter is process-scoped. Search terms can appear in browser URLs and
 Run `npm run india` for validation. On a reviewed development database use `npm run india -- --apply` to publish missing source-linked entries. Existing IDs are skipped. Recheck labels and programme rules before release. Near matches are suggestions only. The search considers up to 2,000 published names for spelling corrections.
 
 For local demos during a database outage, run `npm run reference` in a second terminal and start Next with `MEDLIFE_REFERENCE=local npm start`. This disposable loopback database is only for public medicine and scheme lookups. Profiles, saves and administration still require hosted PostgreSQL. Use on a trusted development computer only.
+
+### Indian medicines and schemes
+
+Run `npm run sync:india` with the migrated database configured in .env. The command checks DIRECT_URL then DATABASE_URL before writing. It requires Python 3 and curl, downloads the [Indian Pharmaceutical Products dataset by rishgeeky](https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products) through Kaggle's API, adds missing curated entries and replaces only the Indian product cache. Existing editorial decisions are preserved. Use `-- --cached` to reuse a local download. Refresh before the 90-day database cache expiry and restart the server after refreshing.
+
+For offline development, run `npm run products` once, then `npm run reference`. In another terminal run `MEDLIFE_REFERENCE=local npm run dev`. Accounts and admin operations still require Supabase. Run `node tests/products.mjs` against the running app with Chrome installed.
+
+The directory is a snapshot. It excludes records marked discontinued and shows unreviewed ingredient text separately from reviewed comparisons. It does not establish availability, equivalence or current prescribing information. Category filters apply only to reviewed listings.

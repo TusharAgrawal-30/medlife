@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { syncProducts } from "../src/services/products";
 import { db } from "../src/lib/db";
 import { write } from "../src/services/catalog";
 const tablets = [
@@ -49,6 +51,54 @@ const tablets = [
   },
 }));
 const schemes = [
+  [
+    "jsy",
+    "Janani Suraksha Yojana (JSY)",
+    "Maternal health",
+    "https://www.nhm.gov.in/nhm/index1.php?lang=1&level=3&lid=309&sublinkid=841",
+    "Pregnant women meeting state eligibility rules",
+    "Financial support for eligible institutional deliveries",
+    "जननी सुरक्षा योजना",
+    "पात्र महिलाओं के लिए संस्थागत प्रसव पर आर्थिक सहायता।",
+    "ಜನನಿ ಸುರಕ್ಷಾ ಯೋಜನೆ",
+    "ಅರ್ಹ ಮಹಿಳೆಯರಿಗೆ ಆಸ್ಪತ್ರೆಯಲ್ಲಿ ಹೆರಿಗೆಗೆ ಆರ್ಥಿಕ ನೆರವು.",
+  ],
+  [
+    "rbsk",
+    "Rashtriya Bal Swasthya Karyakram (RBSK)",
+    "Child health",
+    "https://nhm.gov.in/images/pdf/programmes/RBSK/RBSK%202.0_Operational_Guidelines_2026_English.pdf",
+    "Children covered by the programme",
+    "Child health screening and early intervention",
+    "राष्ट्रीय बाल स्वास्थ्य कार्यक्रम",
+    "बच्चों की स्वास्थ्य जाँच और शुरुआती देखभाल।",
+    "ರಾಷ್ಟ್ರೀಯ ಬಾಲ ಸ್ವಾಸ್ಥ್ಯ ಕಾರ್ಯಕ್ರಮ",
+    "ಮಕ್ಕಳ ಆರೋಗ್ಯ ತಪಾಸಣೆ ಮತ್ತು ಆರಂಭಿಕ ಆರೈಕೆ.",
+  ],
+  [
+    "pmndp",
+    "Pradhan Mantri National Dialysis Programme (PMNDP)",
+    "Kidney care",
+    "https://nhm.gov.in/New-Update-2025-26/Whats-new/Training-Modules-NCDs.pdf#page=51",
+    "Patients below the poverty line who need dialysis",
+    "Dialysis support through participating facilities",
+    "प्रधानमंत्री राष्ट्रीय डायलिसिस कार्यक्रम",
+    "चयनित केंद्रों पर डायलिसिस सहायता।",
+    "ಪ್ರಧಾನಮಂತ್ರಿ ರಾಷ್ಟ್ರೀಯ ಡಯಾಲಿಸಿಸ್ ಕಾರ್ಯಕ್ರಮ",
+    "ಆಯ್ದ ಕೇಂದ್ರಗಳಲ್ಲಿ ಡಯಾಲಿಸಿಸ್ ನೆರವು.",
+  ],
+  [
+    "pmsma",
+    "Pradhan Mantri Surakshit Matritva Abhiyan (PMSMA)",
+    "Maternal health",
+    "https://www.nhm.gov.in/images/pdf/programmes/maternal-health/guidelines/Pradhan_Mantri_Surakshit_Matritva_Abhiyan.pdf#page=17",
+    "Pregnant women in the second or third trimester",
+    "Antenatal check-ups at designated facilities",
+    "प्रधानमंत्री सुरक्षित मातृत्व अभियान",
+    "चयनित केंद्रों पर प्रसव पूर्व जाँच।",
+    "ಪ್ರಧಾನಮಂತ್ರಿ ಸುರಕ್ಷಿತ ಮಾತೃತ್ವ ಅಭಿಯಾನ",
+    "ಆಯ್ದ ಕೇಂದ್ರಗಳಲ್ಲಿ ಪ್ರಸವಪೂರ್ವ ತಪಾಸಣೆ.",
+  ],
   [
     "pmjay70",
     "Ayushman Bharat PM-JAY · 70+",
@@ -116,6 +166,7 @@ async function main() {
   );
   const fresh = rows.filter((r) => !existing.has(r.id));
   if (fresh.length) console.log(await write(fresh, "cli", "publish"));
+  if (existsSync(".india-products.gz")) await syncProducts();
   console.log(
     await db.listing.groupBy({ by: ["kind", "status"], _count: true }),
   );

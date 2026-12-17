@@ -1,3 +1,4 @@
+import { products } from "@/services/products";
 import { nearName } from "@/services/match";
 import { cachedLabel } from "@/services/cache";
 import { NextRequest } from "next/server";
@@ -79,6 +80,10 @@ async function dispatch(req: NextRequest) {
   if (["availability", "medicines/rx", "medicines/search"].includes(path) && !q)
     throw new SyntaxError();
   if (path === "availability" && get && q) return listings(q);
+  if (path === "india/products" && get) {
+    try { return await products(q,page,manufacturer,sort); }
+    catch { throw new Failure(503,"Indian product index unavailable."); }
+  }
   if (path === "medicines/rx" && get && q) return rx(q);
   if (path === "pharmacies/nearby") {
     if (post)

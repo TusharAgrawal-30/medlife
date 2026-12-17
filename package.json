@@ -14,7 +14,9 @@
     "layout": "node tests/layout.mjs",
     "test:db": "node --import tsx --test tests/database.test.ts",
     "reference": "node scripts/reference.mjs",
-    "india": "node --env-file-if-exists=.env --import tsx scripts/india.ts"
+    "india": "node --env-file-if-exists=.env --import tsx scripts/india.ts",
+    "products": "python3 scripts/products.py",
+    "sync:india": "node --env-file-if-exists=.env scripts/sync-india.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

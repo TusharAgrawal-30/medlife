@@ -572,6 +572,12 @@ export function Directory({
           <Results key={path} path={path} compare={alternatives} />
         </section>
       )}
+      {med && q.trim().length >= 2 && !filters.category && (
+        <Products
+          key={path}
+          path={"india/products?" + new URLSearchParams(filters)}
+        />
+      )}
       {alternatives && !q && <Steps />}
       {med && !alternatives && !q && (
         <section className="resources">
@@ -620,5 +626,65 @@ export function Directory({
       )}
       {!med && !scheme && <Nearby key={q} q={q} />}
     </>
+  );
+}
+
+function Products({ path }: { path: string }) {
+  const [page, setPage] = useState(1);
+  const { data, status } = useData<{
+    count: number;
+    items: [string, string, string][];
+  }>(path + "&page=" + page);
+  const { lang } = useLanguage();
+  const [title, note] =
+    lang === "hi"
+      ? ["भारतीय दवाएँ", "सामग्री की सूची अधूरी हो सकती है। दवा बदलने से पहले फार्मासिस्ट से पूछें।"]
+      : lang === "kn"
+        ? ["ಭಾರತೀಯ ಔಷಧಿಗಳು", "ಘಟಕಗಳ ಪಟ್ಟಿ ಅಪೂರ್ಣವಾಗಿರಬಹುದು. ಔಷಧಿ ಬದಲಿಸುವ ಮೊದಲು ಔಷಧ ತಜ್ಞರನ್ನು ಕೇಳಿ."]
+        : [
+            "Indian medicines",
+            "Unreviewed directory. Ingredient lists may be incomplete. Confirm ingredients with a pharmacist before switching medicines.",
+          ];
+  return (
+    <section aria-live="polite">
+      <h2>
+        {title}{data && " · " + data.count.toLocaleString("en-IN")}
+      </h2>
+      <p>
+        {note}{" "}
+        <a href="https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products">
+          Kaggle · rishgeeky ↗
+        </a>
+      </p>
+      {!data ? (
+        status
+      ) : (
+        <>
+          <div className="gridset directoryCards">
+            {data.items.map(([name, ingredients, maker], i) => (
+              <article className="tile" key={name + i}>
+                <h3>{name}</h3>
+                <p>{ingredients}</p>
+                <small>{maker}</small>
+              </article>
+            ))}
+          </div>
+          {data.count > 12 && (
+            <div>
+              <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                ← Previous
+              </button>{" "}
+              {page} / {Math.ceil(data.count / 12)}{" "}
+              <button
+                disabled={page * 12 >= data.count}
+                onClick={() => setPage(page + 1)}
+              >
+                Next →
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
