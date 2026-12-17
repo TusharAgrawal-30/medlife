@@ -35,6 +35,7 @@ export default async function Page({
       <Directory
         key={p + q}
         type={type}
+        alternatives={p === "alternatives"}
         initial={typeof q === "string" ? q : ""}
       />
     );

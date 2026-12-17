@@ -10,6 +10,7 @@ try {
     for (const path of [
       "/",
       "/medicines",
+      "/alternatives",
       "/schemes",
       "/availability",
       "/login",

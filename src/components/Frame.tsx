@@ -65,26 +65,45 @@ export function Frame({ children }: { children: React.ReactNode }) {
       ? [["admin", "Administration", ShieldCheck] as const]
       : []),
   ] as const;
-  const logo = (
-    <Link href="/" className="logo">
-      <HeartPulse />
-      MedLife
-    </Link>
-  );
   return (
-    <div className={(path === "/" ? "home " : "") + (open ? "toggle" : "")}>
+    <div
+      className="shell"
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") {
+          toggle(false);
+          document.getElementById("menu")?.focus();
+        }
+      }}
+    >
+      <a className="skip" href="#content">
+        Skip to content
+      </a>
       <header>
-        <button aria-label="Toggle navigation" onClick={() => toggle(!open)}>
+        <button
+          id="menu"
+          aria-expanded={open}
+          aria-controls="routes"
+          aria-label="Menu"
+          onClick={() => toggle(!open)}
+        >
           <Menu />
         </button>
-        {logo}
-        <span className="crumb">
-          /　
-          {links.find(([p]) => path.split("/")[1] === p)?.[1] ??
-            "Healthcare directory"}
-        </span>
-        <div className="grow" />
-        {path !== "/" && <SearchBox />}
+        <Link href="/" className="logo" onClick={() => toggle(false)}>
+          <HeartPulse />
+          MedLife
+        </Link>
+        <nav id="routes" className={open ? "expanded" : ""}>
+          {links.slice(1, 6).map(([route, title]) => (
+            <Link
+              key={route}
+              href={"/" + route}
+              aria-current={path.split("/")[1] === route ? "page" : undefined}
+              onClick={() => toggle(false)}
+            >
+              {title}
+            </Link>
+          ))}
+        </nav>
         <select
           aria-label="Language"
           value={lang}
@@ -97,7 +116,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
           ))}
         </select>
         <button
-          aria-label="Toggle contrast theme"
+          aria-label="Switch theme"
           onClick={() => document.body.classList.toggle("dark")}
         >
           <Moon size={18} />
@@ -105,8 +124,24 @@ export function Frame({ children }: { children: React.ReactNode }) {
         {user ? (
           <details>
             <summary>Account</summary>
-            <article className="absolute right-4">
-              <Link href="/profile">Profile</Link>
+            <article className="accountlinks">
+              {links
+                .filter(([k]) =>
+                  ["profile", "settings", "dashboard", "admin"].includes(k),
+                )
+                .map(([k, v]) => (
+                  <Link
+                    key={k}
+                    href={"/" + k}
+                    onClick={(e) =>
+                      e.currentTarget
+                        .closest("details")
+                        ?.removeAttribute("open")
+                    }
+                  >
+                    {v}
+                  </Link>
+                ))}
               <button
                 onClick={() =>
                   run(async () => {
@@ -120,28 +155,15 @@ export function Frame({ children }: { children: React.ReactNode }) {
             </article>
           </details>
         ) : (
-          <Link href="/login">Sign in</Link>
+          <Link className="signin" href="/login">
+            Sign in
+          </Link>
         )}
       </header>
-      <aside>
-        {links.map(([p, name, Icon]) => (
-          <Link
-            key={p}
-            href={"/" + p}
-            aria-current={path === "/" + p ? "page" : undefined}
-            onClick={() => {
-              if (window.innerWidth <= 850 || path === "/") toggle(false);
-            }}
-          >
-            <Icon size={19} />
-            {name}
-          </Link>
-        ))}
-      </aside>
-      <main>
+      <main id="content" tabIndex={-1}>
         {children}
         <footer>
-          {logo}
+          <strong>MedLife</strong>
           <p>{footer.disclaimerText}</p>
           <small>RxNorm · openFDA · Government portals · Google Maps</small>
         </footer>

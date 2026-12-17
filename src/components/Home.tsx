@@ -4,8 +4,9 @@ import {
   Pill,
   ShieldCheck,
   ArrowUpRight,
-  HeartPulse,
+  Columns2,
 } from "lucide-react";
+import { Guide } from "./Guide";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import { SearchBox } from "@/components/Frame";
@@ -15,10 +16,11 @@ export function Actions() {
     t: { nav: n },
   } = useLanguage();
   return (
-    <div className="gridset">
+    <div className="gridset shortcuts">
       {(
         [
           ["medicines", n.medicines, Pill],
+          ["alternatives", "Generic alternatives", Columns2],
           ["schemes", n.schemes, ShieldCheck],
           ["availability", n.pharmacy, MapPin],
         ] as const
@@ -33,46 +35,43 @@ export function Actions() {
   );
 }
 export default function Home() {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   return (
     <>
-      <section className="hero">
-        <HeartPulse className="art" strokeWidth={1} />
-        <small>MEDLIFE　 /　 INDIA</small>
-        <h1>
+      <Guide
+        title={
           {
-            {
-              en: (
-                <>
-                  Find care with
-                  <br />
-                  <em>confidence.</em>
-                </>
-              ),
-              hi: "अपनी स्वास्थ्य सेवाएँ खोजें",
-              kn: "ಆರೋಗ್ಯ ಸೇವೆಗಳನ್ನು ಹುಡುಕಿ",
-            }[lang]
-          }
-        </h1>
+            en: "Find a medicine",
+            hi: "अपनी स्वास्थ्य सेवाएँ खोजें",
+            kn: "ಆರೋಗ್ಯ ಸೇವೆಗಳನ್ನು ಹುಡುಕಿ",
+          }[lang]
+        }
+        description="Search by brand or ingredient. Check the strength and dosage form against your prescription."
+      >
         <SearchBox />
-      </section>
+      </Guide>
       <Actions />
-      <h2>{t.nav.medicines}</h2>
       <Results path="medicines" featured />
-      <h2>{t.home.featuredTitle}</h2>
       <Results path="schemes" featured />
-      <article>
-        <h2>How MedLife works</h2>
+      <section className="resources">
+        <h2>Official health resources</h2>
         <p>
-          Search by brand or ingredient, compare reviewed formulations and open
-          the source to check dates. For public benefits, review documents and
-          apply directly on the official portal.
+          Check the original source for current prices, coverage and application
+          details.
         </p>
-        <p>
-          US references are separate from Indian catalogue records. A product
-          listing does not confirm stock. Check directly with the pharmacy.
-        </p>
-      </article>
+        <a href="https://janaushadhi.gov.in/">
+          Jan Aushadhi <span>Generic medicines and prices</span>
+          <ArrowUpRight />
+        </a>
+        <a href="https://www.myscheme.gov.in/">
+          myScheme <span>Government benefits and eligibility</span>
+          <ArrowUpRight />
+        </a>
+        <a href="https://nha.gov.in/">
+          National Health Authority <span>Ayushman Bharat information</span>
+          <ArrowUpRight />
+        </a>
+      </section>
     </>
   );
 }

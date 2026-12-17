@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Guide, Steps, SearchIcon } from "./Guide";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import { api, run, useData, Item } from "./api";
@@ -148,10 +149,12 @@ function Inventory({ row }: { row: Item["details"]["inventory"][number] }) {
 }
 export function Results({
   path,
+  compare,
   featured,
   saved,
 }: {
   path: string;
+  compare?: boolean;
   featured?: boolean;
   saved?: boolean;
 }) {
@@ -159,13 +162,45 @@ export function Results({
   const { data, status } = useData<Item[]>(
     path + (path.includes("?") ? "&" : "?") + "page=" + page,
   );
+  if (featured && data?.length === 0) return null;
   return (
     <>
-      {status}
+      {featured && !!data?.length && (
+        <h2>
+          {path === "schemes" ? "Healthcare schemes" : "Reviewed medicines"}
+        </h2>
+      )}
+      {data?.length === 0 ? (
+        <p role="status">
+          {saved
+            ? "Nothing saved here yet."
+            : path.includes("q=") && !path.includes("q=&")
+              ? "No reviewed matches. Check spelling or try a broader search."
+              : "No reviewed records are published here yet."}
+        </p>
+      ) : (
+        status
+      )}
       <div className="gridset">
-        {data?.slice(0, featured ? 3 : 12).map((item) => (
-          <Card item={item} key={item.id} saved={saved} />
-        ))}
+        {data?.slice(0, featured ? 3 : 12).map((item) =>
+          compare ? (
+            <Link href={"/medicines/" + item.id} key={item.id} className="tile">
+              <span>
+                {item.name}
+                <br />
+                <small>
+                  {[item.generic, item.details.strength, item.details.form]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+                <br />
+                Check alternatives →
+              </span>
+            </Link>
+          ) : (
+            <Card item={item} key={item.id} saved={saved} />
+          ),
+        )}
       </div>
       {!featured && (
         <div className="row">
@@ -198,7 +233,11 @@ export function Detail({ path }: { path: string }) {
                 prescribed medicine.
               </p>
               <h2>Compare reviewed alternatives</h2>
-              {alternatives.status}
+              {alternatives.data?.length === 0 ? (
+                <p>No verified alternatives for this formulation yet.</p>
+              ) : (
+                alternatives.status
+              )}
             </>
           )}
           <div className="gridset">
@@ -264,7 +303,15 @@ function Nearby({ q }: { q: string }) {
       >
         Use my location
       </button>
-      {message}
+      <p role="status">{message}</p>
+      <a
+        href={
+          "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent("pharmacy " + (q || "near me"))
+        }
+      >
+        Search directly on Google Maps ↗
+      </a>
       {!local && manual.status}
       <div className="gridset">
         {(local ?? manual.data)?.map((p, i) => (
@@ -290,7 +337,12 @@ function Nearby({ q }: { q: string }) {
           search(String(new FormData(e.currentTarget).get("product")));
         }}
       >
-        <input required name="product" placeholder="Medicine name" />
+        <input
+          aria-label="Medicine for product search"
+          required
+          name="product"
+          placeholder="Medicine name"
+        />
         <button>Find listings</button>
       </form>
       {products.status}
@@ -303,16 +355,19 @@ function Nearby({ q }: { q: string }) {
   );
 }
 export function Directory({
+  alternatives,
   type,
   initial,
 }: {
   type: string;
   initial: string;
+  alternatives: boolean;
 }) {
   const {
       t: { nav: n },
     } = useLanguage(),
     [filters, set] = useState<Record<string, string>>({ q: initial });
+  const [term, change] = useState(initial);
   const { q } = filters,
     med = type === "medicines",
     scheme = type === "schemes";
@@ -321,7 +376,11 @@ export function Directory({
     med && q.length > 2 ? "medicines/rx?q=" + encodeURIComponent(q) : "",
   );
   const path = type + "?" + new URLSearchParams(filters);
-  const suggestions = useData<Item[]>(med && q ? path : "");
+  const suggestions = useData<Item[]>(
+    med && term.trim().length > 1
+      ? type + "?q=" + encodeURIComponent(term.trim())
+      : "",
+  );
   function field(k: string) {
     return {
       value: filters[k] ?? "",
@@ -331,60 +390,156 @@ export function Directory({
   }
   return (
     <>
-      <h1>{med ? n.medicines : scheme ? n.schemes : n.pharmacy}</h1>
-      {med && (
-        <p>
-          Open a medicine to compare verified alternatives. Searches of three or
-          more characters also query NIH RxNorm. Consult a doctor or pharmacist
-          before switching.
-        </p>
-      )}
-      <section className="row">
-        <input
-          {...field("q")}
-          list="matches"
-          aria-label="Search directory"
-          placeholder={
-            med
-              ? "Brand or generic name"
+      <Guide
+        compact={!alternatives}
+        title={
+          alternatives
+            ? "Generic alternatives"
+            : med
+              ? n.medicines
               : scheme
-                ? "Search schemes"
-                : "City or PIN code"
-          }
-        />
-        <datalist id="matches">
-          {suggestions.data?.map((m) => (
-            <option value={m.name} key={m.id} />
-          ))}
-        </datalist>
-        <select aria-label="Category" {...field("category")}>
-          <option value="">All categories</option>
-          {categories.data?.map((c) => (
-            <option key={c.category}>{c.category}</option>
-          ))}
-        </select>
-        {med && <input placeholder="Manufacturer" {...field("manufacturer")} />}
-        {scheme && (
-          <>
-            <input placeholder="State" {...field("region")} />
-            <select aria-label="Authority" {...field("authority")}>
-              <option value="">All authorities</option>
-              <option>Central Govt</option>
-              <option>State Govt</option>
-            </select>
-          </>
+                ? n.schemes
+                : n.pharmacy
+        }
+        description={
+          alternatives
+            ? "Search for your medicine to compare reviewed options with the same ingredients, strength and form."
+            : med
+              ? "Look up a brand or active ingredient to check its formulation and source."
+              : scheme
+                ? "Explore benefits, eligibility and official application links."
+                : "Find a pharmacy by city or PIN code and check contact details."
+        }
+      >
+        <form
+          role="search"
+          className="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            set({ ...filters, q: term.trim() });
+          }}
+        >
+          <SearchIcon />
+          <input
+            aria-label={
+              med
+                ? "Medicine name"
+                : scheme
+                  ? "Scheme name"
+                  : "City or PIN code"
+            }
+            type="search"
+            list="matches"
+            maxLength={120}
+            required
+            value={term}
+            onChange={(e) => {
+              change(e.target.value);
+              if (!e.target.value) set({ ...filters, q: "" });
+            }}
+            placeholder={
+              med
+                ? "Brand or generic name"
+                : scheme
+                  ? "Scheme name or state"
+                  : "City or PIN code"
+            }
+          />
+          <button>Search</button>
+          <datalist id="matches">
+            {suggestions.data?.map((m) => (
+              <option value={m.name} key={m.id} />
+            ))}
+          </datalist>
+        </form>
+        {med && (
+          <p className="hint">
+            Searches of 3+ characters also check NIH RxNorm (US).
+          </p>
         )}
-        <select aria-label="Sort" {...field("sort")}>
-          <option value="asc">A–Z</option>
-          <option value="desc">Z–A</option>
-        </select>
-      </section>
-      <Results key={path} path={path} />
+      </Guide>
+      {!!categories.data?.length && (
+        <details className="filters">
+          <summary>Filters and sorting</summary>
+          <div className="row">
+            <select aria-label="Category" {...field("category")}>
+              <option value="">All categories</option>
+              {categories.data?.map((c) => (
+                <option key={c.category}>{c.category}</option>
+              ))}
+            </select>
+            {med && (
+              <input
+                aria-label="Manufacturer"
+                placeholder="Manufacturer"
+                {...field("manufacturer")}
+              />
+            )}
+            {scheme && (
+              <>
+                <input
+                  aria-label="State"
+                  placeholder="State"
+                  {...field("region")}
+                />
+                <select aria-label="Authority" {...field("authority")}>
+                  <option value="">All authorities</option>
+                  <option>Central Govt</option>
+                  <option>State Govt</option>
+                </select>
+              </>
+            )}
+            <select aria-label="Sort" {...field("sort")}>
+              <option value="asc">A–Z</option>
+              <option value="desc">Z–A</option>
+            </select>
+            <button onClick={() => set({ q })}>Reset filters</button>
+          </div>
+        </details>
+      )}
+      {(q || !!categories.data?.length) && (
+        <section aria-live="polite">
+          <h2>{q ? "Results for “" + q + "”" : "Reviewed listings"}</h2>
+          <Results key={path} path={path} compare={alternatives} />
+        </section>
+      )}
+      {alternatives && !q && <Steps />}
+      {med && !alternatives && !q && (
+        <section className="resources">
+          <h2>Medicine references</h2>
+          <Link href="/alternatives">Compare generic alternatives →</Link>
+          <a href="https://www.nhs.uk/medicines/">NHS Medicines A to Z ↗</a>
+          <a href="https://dailymed.nlm.nih.gov/">DailyMed drug labels ↗</a>
+        </section>
+      )}
+      {scheme && (
+        <section className="resources">
+          <h2>Government portals</h2>
+          <a href="https://www.myscheme.gov.in/">
+            Explore benefits on myScheme ↗
+          </a>
+          <a href="https://beneficiary.nha.gov.in/">
+            Ayushman Bharat beneficiary portal ↗
+          </a>
+        </section>
+      )}
       {med && q.length > 2 && (
         <article>
           <h2>NIH RxNorm · US concepts</h2>
           <p>Related search results only. Indian brands may be missing.</p>
-          {concepts.status}
+          {concepts.data?.length === 0 ? (
+            <p>No related US concepts found.</p>
+          ) : (
+            concepts.status
+          )}
+          <a
+            href={
+              "https://dailymed.nlm.nih.gov/dailymed/search.cfm?query=" +
+              encodeURIComponent(q)
+            }
+          >
+            Search DailyMed for US labels ↗
+          </a>
           {concepts.data?.map((c) => (
             <p key={c.rxcui}>
               {c.name} · {c.type} · RxCUI {c.rxcui}
