@@ -121,7 +121,9 @@ export async function places(
 ) {
   const data = await request(
     "Google Maps",
-    "https://places.googleapis.com/v1/places:searchText",
+    coords
+      ? "https://places.googleapis.com/v1/places:searchNearby"
+      : "https://places.googleapis.com/v1/places:searchText",
     z.object({
       places: z
         .array(
@@ -145,17 +147,20 @@ export async function places(
       "X-Goog-FieldMask":
         "places.location,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.googleMapsUri,places.regularOpeningHours.weekdayDescriptions",
     },
-    {
-      textQuery: coords ? "pharmacy" : "pharmacies in " + q + ", India",
-      includedType: "pharmacy",
-      strictTypeFiltering: true,
-      ...(coords
-        ? {
-            locationBias: { circle: { center: coords, radius: 5000 } },
-            rankPreference: "DISTANCE",
-          }
-        : {}),
-    },
+    coords
+      ? {
+          includedTypes: ["pharmacy", "drugstore"],
+          locationRestriction: { circle: { center: coords, radius: 5000 } },
+          rankPreference: "DISTANCE",
+          maxResultCount: 20,
+          regionCode: "IN",
+        }
+      : {
+          textQuery: "pharmacies in " + q + ", India",
+          includedType: "pharmacy",
+          strictTypeFiltering: true,
+          regionCode: "IN",
+        },
   );
   return (data.places ?? []).map(({ location, ...place }) => {
     if (!coords || !location) return { ...place, distanceKm: null };

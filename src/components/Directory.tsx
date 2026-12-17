@@ -5,7 +5,9 @@ import { Guide, Steps, SearchIcon } from "./Guide";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import { api, run, useData, Item } from "./api";
-import type { places, rx, listings } from "@/services/external";
+import { Nearby } from "./Nearby";
+import { ScanPack } from "./ScanPack";
+import type { rx } from "@/services/external";
 function Listen({ text, lang }: { text: string; lang: string }) {
   const [msg, set] = useState("");
   return (
@@ -311,94 +313,6 @@ export function Detail({ path }: { path: string }) {
     </>
   );
 }
-function Nearby({ q }: { q: string }) {
-  type Places = Awaited<ReturnType<typeof places>>;
-  const [local, set] = useState<Places>(),
-    [product, search] = useState(""),
-    [message, note] = useState("");
-  const manual = useData<Places>(
-    q ? "pharmacies/nearby?q=" + encodeURIComponent(q) : "",
-  );
-  const products = useData<Awaited<ReturnType<typeof listings>>>(
-    product ? "availability?q=" + encodeURIComponent(product) : "",
-  );
-  return (
-    <>
-      <h2>Google Maps</h2>
-      <p>
-        City or PIN searches go to Google Places. Use my location sends your
-        coordinates for this search only.
-      </p>
-      <button
-        onClick={() => {
-          if (!navigator.geolocation) return note("Use city or PIN instead.");
-          note("Locating…");
-          navigator.geolocation.getCurrentPosition(
-            ({ coords: { latitude, longitude } }) =>
-              api("pharmacies/nearby", "POST", { latitude, longitude })
-                .then((results) => {
-                  set(results);
-                  note(results.length ? "" : "No results");
-                })
-                .catch(() => note("Nearby search unavailable")),
-            () => note("Location unavailable. Use city or PIN instead."),
-            { timeout: 10000 },
-          );
-        }}
-      >
-        Use my location
-      </button>
-      <p role="status">{message}</p>
-      <a
-        href={
-          "https://www.google.com/maps/search/?api=1&query=" +
-          encodeURIComponent("pharmacy " + (q || "near me"))
-        }
-      >
-        Search directly on Google Maps ↗
-      </a>
-      {!local && manual.status}
-      <div className="gridset">
-        {(local ?? manual.data)?.map((p, i) => (
-          <article key={i}>
-            <h3>{p.displayName.text}</h3>
-            {p.formattedAddress}
-            <p>{p.nationalPhoneNumber}</p>
-            {p.regularOpeningHours?.weekdayDescriptions?.map((s) => (
-              <p key={s}>{s}</p>
-            ))}
-            {p.distanceKm && <p>{p.distanceKm} km · straight line</p>}
-            {p.googleMapsUri && <a href={p.googleMapsUri}>Open map ↗</a>}
-            <p>Availability unknown</p>
-          </article>
-        ))}
-      </div>
-      <h2>Product listings · Serper</h2>
-      <p>Search terms go to Serper. Avoid including personal information.</p>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          search(String(new FormData(e.currentTarget).get("product")));
-        }}
-      >
-        <input
-          aria-label="Medicine for product search"
-          required
-          name="product"
-          placeholder="Medicine name"
-        />
-        <button>Find listings</button>
-      </form>
-      {products.status}
-      {products.data?.map((p) => (
-        <article key={p.link}>
-          <a href={p.link}>{p.title}</a> · Listing found — stock unconfirmed
-        </article>
-      ))}
-    </>
-  );
-}
 export function Directory({
   alternatives,
   type,
@@ -420,7 +334,9 @@ export function Directory({
   const { q } = filters,
     med = type === "medicines",
     scheme = type === "schemes";
-  const categories = useData<{ category: string }[]>(type + "/categories");
+  const categories = useData<{ category: string }[]>(
+    med || scheme ? type + "/categories" : "",
+  );
   const concepts = useData<Awaited<ReturnType<typeof rx>>>(
     med && !alternatives && q.length > 2
       ? "medicines/rx?q=" + encodeURIComponent(q)
@@ -521,6 +437,8 @@ export function Directory({
           </p>
         )}
       </Guide>
+      {med && <ScanPack choose={change} />}
+      {!med && !scheme && <Nearby q={q} />}
       {!med && <Kendras key={q} initial={scheme ? "" : q} />}
       {med && (
         <p>
@@ -568,7 +486,7 @@ export function Directory({
           </div>
         </details>
       )}
-      {(q || !!categories.data?.length) && (
+      {(med || scheme) && (q || !!categories.data?.length) && (
         <section aria-live="polite">
           <h2>
             {q
@@ -634,7 +552,6 @@ export function Directory({
             ))}
         </article>
       )}
-      {!med && !scheme && <Nearby key={q} q={q} />}
     </>
   );
 }

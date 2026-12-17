@@ -42,3 +42,4 @@ next-env.d.ts
 !.env.example
 .india-products.gz
 /public/kendras.json
+/public/ocr/

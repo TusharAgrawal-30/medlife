@@ -702,3 +702,9 @@ fieldset button[aria-pressed="true"] {
 .kendra input { min-width: 0; flex: 1 1 220px; }
 .kendra a { text-decoration: underline; text-underline-offset: 3px; }
 .kendra article { overflow-wrap: anywhere; }
+.nearby,.scanPack { margin-block: 1.25rem; }
+.scanPack button { display: inline-flex; align-items: center; gap: .5rem; overflow-wrap:anywhere; }
+.scanPack small {display:block; margin: .6rem 0;}
+.nearby a {text-decoration:underline; text-underline-offset:3px;}
+.nearby input {min-width:0; flex:1 1 220px;}
+.stock {background:var(--mint); padding:clamp(1rem,3vw,2rem);border-radius:18px;margin-block:1.25rem;overflow-wrap:anywhere;}
