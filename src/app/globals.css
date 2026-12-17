@@ -708,3 +708,12 @@ fieldset button[aria-pressed="true"] {
 .nearby a {text-decoration:underline; text-underline-offset:3px;}
 .nearby input {min-width:0; flex:1 1 220px;}
 .stock {background:var(--mint); padding:clamp(1rem,3vw,2rem);border-radius:18px;margin-block:1.25rem;overflow-wrap:anywhere;}
+.guide .search .cameraSearch { background: transparent; color:var(--ink); padding:10px; flex:none; min-width:44px; }
+.guide .search .cameraSearch svg { display:block; }
+.packDialog { margin:auto; width:min(94vw,740px); padding:clamp(16px,4vw,32px); max-height:90dvh; border-radius:20px; background:var(--paper); color:var(--ink); overflow-wrap:anywhere; }
+.packDialog::backdrop {background:rgb(6 32 31 / 65%);}
+.packDialog > button:first-child {float:right;}
+.packDialog .gridset {grid-template-columns:1fr;}
+.directoryCards article.tile:has(details) { display:block; overflow-wrap:anywhere; }
+.directoryCards article.tile details { margin-top:1rem; }
+.directoryCards article.tile li {margin-block:.75rem;}

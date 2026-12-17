@@ -2,14 +2,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera } from "lucide-react";
 
-export function ScanPack({ choose }: { choose: (value: string) => void }) {
+export function ScanPack({
+  choose,
+  startLive = false,
+}: {
+  choose: (value: string) => void;
+  startLive?: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<string[]>([]);
   const video = useRef<HTMLVideoElement>(null);
   const photo = useRef<HTMLCanvasElement>(null);
-  const [mode, setMode] = useState<"idle" | "live" | "review">("idle");
+  const [mode, setMode] = useState<"idle" | "live" | "review">(
+    startLive ? "live" : "idle",
+  );
   useEffect(() => {
     if (mode !== "live") return;
     const player = video.current!;
@@ -214,7 +222,7 @@ export function ScanPack({ choose }: { choose: (value: string) => void }) {
               onClick={() => {
                 choose(line);
                 setLines([]);
-                setNote("Review the name in the search box before submitting.");
+                setNote("Check the name and strength against your pack.");
               }}
             >
               {line}

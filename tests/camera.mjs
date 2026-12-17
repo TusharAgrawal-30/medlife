@@ -20,7 +20,8 @@ try {
     };
   });
   const response = await page.goto(
-    (process.env.TEST_URL || "http://localhost:3011") + "/availability",
+    (process.env.TEST_URL || "http://localhost:3011") +
+      (process.env.HOME_SCAN ? "/" : "/availability"),
   );
   assert.match(response.headers()["permissions-policy"], /camera=\(self\)/);
   const click = (name) => page.getByRole("button", { name }).click();
@@ -33,10 +34,28 @@ try {
   }
   await click("Read label");
   await click(/Dolo 650/i);
-  assert.equal(
-    await page.getByLabel("Medicine name", { exact: true }).inputValue(),
-    "Dolo 650",
-  );
+  if (process.env.HOME_SCAN) {
+    const box = page.getByRole("dialog");
+    await box.getByText("Dolo 650 Tablet", { exact: true }).waitFor();
+    await box.locator("details[open] li").first().waitFor();
+    assert.ok(
+      (await box.locator("details li").allTextContents()).every((x) =>
+        x.includes("Paracetamol (650mg)"),
+      ),
+    );
+    assert.ok(await box.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await click("Close");
+    const response = await page.request.get(
+      new URL("/api/india/compare", page.url()).href,
+    );
+    const { data } = await response.json();
+    assert.equal(data.count, 500);
+    console.log("Home scan, matching tablet details and 500 listings passed");
+  } else
+    assert.equal(
+      await page.getByLabel("Medicine name", { exact: true }).inputValue(),
+      "Dolo 650",
+    );
   console.log(
     "Camera preview, retake, stream shutdown and label recognition passed",
   );

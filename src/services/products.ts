@@ -45,6 +45,13 @@ async function load() {
   }));
 }
 let index: ReturnType<typeof load> | undefined;
+function directory() {
+  index ??= load().catch((e) => {
+    index = undefined;
+    throw e;
+  });
+  return index;
+}
 export async function products(
   query: string,
   page: number,
@@ -54,13 +61,9 @@ export async function products(
   const q = key(query),
     maker = manufacturer.toLowerCase();
   if (q.length < 2) return { count: 0, items: [] };
-  index ??= load().catch((e) => {
-    index = undefined;
-    throw e;
-  });
   const groups: Product[][] = [[], [], []];
   const term = q === "citrizine" ? "cetirizine" : q;
-  for (const { row, name, ingredients } of await index) {
+  for (const { row, name, ingredients } of await directory()) {
     if (maker && !row[2].toLowerCase().includes(maker)) continue;
     if (name === term + "tablet" || name === term) groups[0].push(row);
     else if (name.startsWith(term)) groups[1].push(row);
@@ -73,5 +76,71 @@ export async function products(
   return {
     count: matches.length,
     items: matches.slice((page - 1) * 12, page * 12),
+  };
+}
+
+// Directory comparisons only. Exclude combinations and modified forms.
+export function tabletKey([name, composition]: Product) {
+  const dose = /^([a-z][a-z ]*)\s*\((\d+(?:\.\d+)?)\s*(mg|mcg)\)$/i.exec(
+    composition,
+  );
+  const label = /^([a-z]{3,})\s*(?:(\d+(?:\.\d+)?)\s*(mg|mcg)?)? Tablet$/i.exec(
+    name,
+  );
+  if (
+    !dose ||
+    !label ||
+    /plus$|forte$|[sx]r$|cr$|mr$|xl$|retard$/i.test(label[1])
+  )
+    return;
+  if (label[2] && label[2] !== dose[2]) return;
+  if (label[3] && label[3].toLowerCase() !== dose[3].toLowerCase()) return;
+  return dose[1].trim().toLowerCase() + " " + dose[2] + dose[3].toLowerCase();
+}
+let groups: Map<string, Product[]> | undefined;
+export async function comparisons(
+  query: string,
+  page: number,
+  manufacturer = "",
+  sort = "asc",
+) {
+  const rows = await directory();
+  if (!groups) {
+    const map = new Map<string, Product[]>();
+    for (const { row } of rows) {
+      const k = tabletKey(row);
+      if (!k) continue;
+      const group = map.get(k) ?? [];
+      if (!group.some((r) => r[0] === row[0])) group.push(row);
+      map.set(k, group);
+    }
+    groups = map;
+  }
+  const eligible = [...groups.values()].filter((g) => g.length > 1);
+  const featured = eligible
+    .map((g) => g[0])
+    .concat(eligible.flatMap((g) => g.slice(1)))
+    .slice(0, 500);
+  const matches = query
+    ? await products(query, page, manufacturer, sort)
+    : null;
+  const list =
+    matches?.items ??
+    featured
+      .filter((x) => x[2].toLowerCase().includes(manufacturer.toLowerCase()))
+      .sort((a, b) => a[0].localeCompare(b[0]) * (sort === "desc" ? -1 : 1));
+  const items = matches ? list : list.slice((page - 1) * 12, page * 12);
+  return {
+    count: matches?.count ?? list.length,
+    items: items.map((row) => {
+      const k = tabletKey(row);
+      const other = k
+        ? groups
+            ?.get(k)
+            ?.filter((x) => x[0] !== row[0])
+            .slice(0, 6)
+        : [];
+      return { row, other: other ?? [] };
+    }),
   };
 }

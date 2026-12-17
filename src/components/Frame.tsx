@@ -2,7 +2,10 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { ScanPack } from "./ScanPack";
+import { Products } from "./Directory";
+import { Camera } from "lucide-react";
+import { useRef, useState } from "react";
 import {
   HeartPulse,
   LayoutDashboard,
@@ -22,18 +25,71 @@ import { LANGUAGE_LABELS, Language } from "@/i18n/translations";
 import { api, run, useData } from "./api";
 export function SearchBox() {
   const { t } = useLanguage();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [show, toggle] = useState(false);
+  const [name, setName] = useState("");
   return (
-    <form action="/medicines" className="search">
-      <Search size={20} />
-      <input
-        aria-label="Medicine search"
-        name="q"
-        placeholder={t.home.placeholderMedicines}
-        required
-        maxLength={120}
-      />
-      <button>{t.home.searchNow}</button>
-    </form>
+    <>
+      <form action="/medicines" className="search">
+        <Search size={20} />
+        <input
+          aria-label="Medicine search"
+          name="q"
+          placeholder={t.home.placeholderMedicines}
+          required
+          maxLength={120}
+        />
+        <button
+          type="button"
+          className="cameraSearch"
+          aria-label="Scan medicine pack"
+          aria-haspopup="dialog"
+          onClick={() => {
+            toggle(true);
+            dialog.current?.showModal();
+          }}
+        >
+          <Camera size={22} />
+        </button>
+        <button>{t.home.searchNow}</button>
+      </form>
+      <dialog
+        className="packDialog"
+        ref={dialog}
+        aria-labelledby="scanTitle"
+        onClose={() => {
+          toggle(false);
+          setName("");
+        }}
+      >
+        <button type="button" onClick={() => dialog.current?.close()}>
+          Close
+        </button>
+        <h2 id="scanTitle">{name || "Scan medicine pack"}</h2>
+        {show &&
+          (!name ? (
+            <>
+              <p>
+                Select the medicine name to look it up in MedLife. Only the
+                selected text is sent.
+              </p>
+              <ScanPack startLive choose={setName} />
+            </>
+          ) : (
+            <>
+              <div className="row">
+                <button type="button" onClick={() => setName("")}>
+                  Scan again
+                </button>
+                <Link href={"/alternatives?q=" + encodeURIComponent(name)}>
+                  Edit search →
+                </Link>
+              </div>
+              <Products path={"india/compare?q=" + encodeURIComponent(name)} />
+            </>
+          ))}
+      </dialog>
+    </>
   );
 }
 export function Frame({ children }: { children: React.ReactNode }) {

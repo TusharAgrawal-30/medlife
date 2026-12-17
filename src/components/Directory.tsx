@@ -437,7 +437,14 @@ export function Directory({
           </p>
         )}
       </Guide>
-      {med && <ScanPack choose={change} />}
+      {med && (
+        <ScanPack
+          choose={(value) => {
+            change(value);
+            set({ q: value });
+          }}
+        />
+      )}
       {!med && !scheme && <Nearby q={q} />}
       {!med && <Kendras key={q} initial={scheme ? "" : q} />}
       {med && (
@@ -500,10 +507,10 @@ export function Directory({
           <Results key={path} path={path} compare={alternatives} />
         </section>
       )}
-      {med && q.trim().length >= 2 && !filters.category && (
+      {med && (!q || q.trim().length >= 2) && !filters.category && (
         <Products
           key={path}
-          path={"india/products?" + new URLSearchParams(filters)}
+          path={"india/compare?" + new URLSearchParams(filters)}
         />
       )}
       {alternatives && !q && <Steps />}
@@ -556,11 +563,14 @@ export function Directory({
   );
 }
 
-function Products({ path }: { path: string }) {
+export function Products({ path }: { path: string }) {
   const [page, setPage] = useState(1);
   const { data, status } = useData<{
     count: number;
-    items: [string, string, string][];
+    items: {
+      row: [string, string, string];
+      other: [string, string, string][];
+    }[];
   }>(path + "&page=" + page);
   const { lang } = useLanguage();
   const [title, note] =
@@ -590,16 +600,43 @@ function Products({ path }: { path: string }) {
           Kaggle · rishgeeky ↗
         </a>
       </p>
+      {data?.count === 0 && (
+        <p>No matches. Try just the brand and strength from the pack.</p>
+      )}
       {!data ? (
         status
       ) : (
         <>
           <div className="gridset directoryCards">
-            {data.items.map(([name, ingredients, maker], i) => (
+            {data.items.map(({ row: [name, ingredients, maker], other }, i) => (
               <article className="tile" key={name + i}>
                 <h3>{name}</h3>
                 <p>{ingredients}</p>
                 <small>{maker}</small>
+                <details open={data.items.length === 1}>
+                  <summary>Compare generic alternatives</summary>
+                  {other.length ? (
+                    <>
+                      <p>
+                        Other tablets with the same listed ingredient and
+                        strength. Equivalence has not been verified. Ask a
+                        pharmacist before switching.
+                      </p>
+                      <ul>
+                        {other.map(([brand, composition, company]) => (
+                          <li key={brand}>
+                            <strong>{brand}</strong> · {composition} · {company}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : (
+                    <p>
+                      No reliable comparison in this directory for this form and
+                      strength.
+                    </p>
+                  )}
+                </details>
               </article>
             ))}
           </div>
