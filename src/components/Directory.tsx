@@ -1,4 +1,5 @@
 "use client";
+import { Kendras } from "./Kendras";
 import { useState } from "react";
 import { Guide, Steps, SearchIcon } from "./Guide";
 import Link from "next/link";
@@ -269,6 +270,7 @@ export function Detail({ path }: { path: string }) {
       {data && (
         <>
           <h1>{data.name}</h1>
+          {data.id === "in-pmbjp" && <Kendras />}
           {meds && (
             <>
               <p>
@@ -519,6 +521,14 @@ export function Directory({
           </p>
         )}
       </Guide>
+      {!med && <Kendras key={q} initial={scheme ? "" : q} />}
+      {med && (
+        <p>
+          <Link href="/schemes/in-pmbjp#kendras">
+            Find a Jan Aushadhi Kendra →
+          </Link>
+        </p>
+      )}
       {!!categories.data?.length && (
         <details className="filters">
           <summary>Filters and sorting</summary>
@@ -638,9 +648,15 @@ function Products({ path }: { path: string }) {
   const { lang } = useLanguage();
   const [title, note] =
     lang === "hi"
-      ? ["भारतीय दवाएँ", "सामग्री की सूची अधूरी हो सकती है। दवा बदलने से पहले फार्मासिस्ट से पूछें।"]
+      ? [
+          "भारतीय दवाएँ",
+          "सामग्री की सूची अधूरी हो सकती है। दवा बदलने से पहले फार्मासिस्ट से पूछें।",
+        ]
       : lang === "kn"
-        ? ["ಭಾರತೀಯ ಔಷಧಿಗಳು", "ಘಟಕಗಳ ಪಟ್ಟಿ ಅಪೂರ್ಣವಾಗಿರಬಹುದು. ಔಷಧಿ ಬದಲಿಸುವ ಮೊದಲು ಔಷಧ ತಜ್ಞರನ್ನು ಕೇಳಿ."]
+        ? [
+            "ಭಾರತೀಯ ಔಷಧಿಗಳು",
+            "ಘಟಕಗಳ ಪಟ್ಟಿ ಅಪೂರ್ಣವಾಗಿರಬಹುದು. ಔಷಧಿ ಬದಲಿಸುವ ಮೊದಲು ಔಷಧ ತಜ್ಞರನ್ನು ಕೇಳಿ.",
+          ]
         : [
             "Indian medicines",
             "Unreviewed directory. Ingredient lists may be incomplete. Confirm ingredients with a pharmacist before switching medicines.",
@@ -648,7 +664,8 @@ function Products({ path }: { path: string }) {
   return (
     <section aria-live="polite">
       <h2>
-        {title}{data && " · " + data.count.toLocaleString("en-IN")}
+        {title}
+        {data && " · " + data.count.toLocaleString("en-IN")}
       </h2>
       <p>
         {note}{" "}

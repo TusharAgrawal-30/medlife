@@ -693,3 +693,12 @@ fieldset button[aria-pressed="true"] {
   outline: 2px solid var(--brand);
   outline-offset: 3px;
 }
+.kendra {
+  margin-block: 1.5rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--muted);
+  border-radius: 18px;
+}
+.kendra input { min-width: 0; flex: 1 1 220px; }
+.kendra a { text-decoration: underline; text-underline-offset: 3px; }
+.kendra article { overflow-wrap: anywhere; }

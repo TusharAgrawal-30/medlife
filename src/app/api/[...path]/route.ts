@@ -81,8 +81,11 @@ async function dispatch(req: NextRequest) {
     throw new SyntaxError();
   if (path === "availability" && get && q) return listings(q);
   if (path === "india/products" && get) {
-    try { return await products(q,page,manufacturer,sort); }
-    catch { throw new Failure(503,"Indian product index unavailable."); }
+    try {
+      return await products(q, page, manufacturer, sort);
+    } catch {
+      throw new Failure(503, "Indian product index unavailable.");
+    }
   }
   if (path === "medicines/rx" && get && q) return rx(q);
   if (path === "pharmacies/nearby") {
@@ -302,7 +305,12 @@ async function dispatch(req: NextRequest) {
       include: { source: true },
       orderBy: [{ name: sort }, { id: "asc" }],
     });
-  const direct = await lookup([q]);
+  const schemeAlias =
+    type === "schemes" &&
+    /^(?:janau?sh?adhi|janaushadi|pmbjp|जनऔषधि|ಜನಔಷಧಿ)/i.test(
+      q.replace(/[\s-]/g, ""),
+    );
+  const direct = await lookup(schemeAlias ? [q, "PMBJP"] : [q]);
   if (
     admin ||
     type !== "medicines" ||

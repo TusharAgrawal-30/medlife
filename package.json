@@ -16,7 +16,9 @@
     "reference": "node scripts/reference.mjs",
     "india": "node --env-file-if-exists=.env --import tsx scripts/india.ts",
     "products": "python3 scripts/products.py",
-    "sync:india": "node --env-file-if-exists=.env scripts/sync-india.mjs"
+    "sync:india": "node --env-file-if-exists=.env scripts/sync-india.mjs",
+    "prebuild": "node scripts/kendras.mjs",
+    "predev": "node scripts/kendras.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

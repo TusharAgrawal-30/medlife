@@ -115,3 +115,9 @@ Run `npm run sync:india` with the migrated database configured in .env. The comm
 For offline development, run `npm run products` once, then `npm run reference`. In another terminal run `MEDLIFE_REFERENCE=local npm run dev`. Accounts and admin operations still require Supabase. Run `node tests/products.mjs` against the running app with Chrome installed.
 
 The directory is a snapshot. It excludes records marked discontinued and shows unreviewed ingredient text separately from reviewed comparisons. It does not establish availability, equivalence or current prescribing information. Category filters apply only to reviewed listings.
+
+### Jan Aushadhi Kendras
+
+The build fetches the [community Kendra directory](https://github.com/kunal7236/kendra-data-engine). It retains outlet codes, addresses and coordinates and excludes contact names and phone columns. Refresh by rebuilding. The browser computes straight-line distance without sending the user's coordinates to MedLife. Records without usable coordinates remain searchable by text. Confirm locations through the [PMBI locator](https://www.janaushadhi.gov.in/locate-kendra). Run `node tests/kendras.mjs` to test location, PIN and scheme search with simulated coordinates.
+
+For Vercel, use the pooled DATABASE_URL as a production secret and set NEXT_PUBLIC_APP_URL to the production origin without a trailing slash. Add the production auth callback and password reset URLs to Supabase Auth redirect settings.
