@@ -19,17 +19,17 @@ function Listen({ text, lang }: { text: string; lang: string }) {
             return set("Speech unavailable on this device.");
           const speech = window.speechSynthesis;
           speech.cancel();
-          const voice = speech
+          const voices = speech
             .getVoices()
-            .find((v) => v.lang.startsWith(lang) && v.localService);
-          if (!voice)
-            return set(
-              "Install a local voice for this language in device settings.",
-            );
+            .filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === lang);
+          const voice = voices.find((v) => v.localService) ?? voices[0];
           const utterance = new SpeechSynthesisUtterance(text);
-          utterance.voice = voice;
-          utterance.lang = voice.lang;
-          utterance.onerror = () => set("Could not play audio.");
+          if (voice) utterance.voice = voice;
+          utterance.lang = voice?.lang ?? lang + "-IN";
+          utterance.onerror = (e) => {
+            if (!["canceled", "interrupted"].includes(e.error))
+              set("Audio unavailable. Check your browser’s speech settings.");
+          };
           set("");
           speech.speak(utterance);
         }}
@@ -126,7 +126,11 @@ function Card({
             ) : null,
           )}
           <p>{v.instructions}</p>
-          {v.application && <a href={v.application}>Official application ↗</a>}
+          {v.application && (
+            <a href={v.application} target="_blank" rel="noopener noreferrer">
+              Official application ↗
+            </a>
+          )}
           {kind === "schemes" && (
             <p>
               Use the checklist privately. Your selections are not saved. Only
@@ -147,7 +151,9 @@ function Card({
         </>
       )}
       <div className="row">
-        <a href={item.source.url}>Source ↗</a>
+        {(!full || reference?.id !== id) && (
+          <Link href={"/" + kind + "/" + id}>View details →</Link>
+        )}
         <small>Verified {date(item.verifiedAt)}</small>
       </div>
       {kind !== "pharmacies" && (
@@ -259,6 +265,124 @@ export function Results({
     </>
   );
 }
+type Comparison = {
+  row: [string, string, string];
+  other: [string, string, string][];
+};
+function MedicineInfo({ item }: { item: Item }) {
+  const result = useData<{ items: Comparison[] }>(
+    "india/compare?q=" + encodeURIComponent(item.name),
+  );
+  const clean = (s: string) => s.toLowerCase().replace(/[()\s]/g, "");
+  const expected = clean(item.generic + item.details.strength);
+  const matches = result.data?.items.filter(
+    ({ row }) =>
+      clean(row[1]) === expected &&
+      [
+        item.name,
+        item.name + "mg",
+        item.name + " " + item.details.strength,
+      ].some((name) => clean(name + item.details.form) === clean(row[0])),
+  );
+  const match = matches?.length === 1 ? matches[0] : undefined;
+  return (
+    <section className="medicineProfile">
+      <h2>Medicine details</h2>
+      <dl>
+        {Object.entries({
+          "Active ingredient": item.generic,
+          Strength: item.details.strength,
+          "Dosage form": item.details.form,
+          Category: item.category,
+          "Listed company": item.manufacturer || match?.row[2],
+        }).map(([k, v]) =>
+          v ? (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ) : null,
+        )}
+      </dl>
+      {match && match.other.length > 0 && (
+        <>
+          <h3>Other brands with the same listed ingredient and strength</h3>
+          <p>
+            These are Indian directory matches. A pharmacist should check
+            whether they are interchangeable.
+          </p>
+          <ul>
+            {match.other.map(([name, composition, maker]) => (
+              <li key={name}>
+                <Link href={"/medicines?q=" + encodeURIComponent(name)}>
+                  {name}
+                </Link>{" "}
+                · {composition} · {maker}
+              </li>
+            ))}
+          </ul>
+          <small>
+            Company and brand listings from the Indian Pharmaceutical Products
+            directory on Kaggle.
+          </small>
+        </>
+      )}
+    </section>
+  );
+}
+function PharmacyLinks({ name }: { name: string }) {
+  const [message, setMessage] = useState("");
+  const query = encodeURIComponent(name);
+  const shops = [
+    ["Tata 1mg", "https://www.1mg.com/search/all?name=" + query, "Search"],
+    ["PharmEasy", "https://pharmeasy.in/search/all?name=" + query, "Search"],
+    ["Apollo Pharmacy", "https://www.apollopharmacy.in/", "Visit"],
+    ["Netmeds", "https://www.netmeds.com/", "Visit"],
+  ];
+  return (
+    <div className="shopLinks">
+      <p>
+        Check the strength, form, price and stock on each website. For Apollo
+        and Netmeds, paste the name into their search box.
+      </p>
+      <div className="row">
+        <strong>{name}</strong>
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(name);
+              setMessage("Copied");
+            } catch {
+              setMessage("Select the medicine name to copy it manually.");
+            }
+          }}
+        >
+          Copy name
+        </button>
+        <small role="status">{message}</small>
+      </div>
+      <div className="shopGrid">
+        {shops.map(([label, url, verb]) => (
+          <a key={label} href={url} target="_blank" rel="noopener noreferrer">
+            {verb} {label} ↗
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+function Reference({ url }: { url: string }) {
+  const host = new URL(url).hostname.replace(/^www\./, "");
+  return (
+    <section className="resources">
+      <h2>External reference</h2>
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        Open full page on {host === "1mg.com" ? "Tata 1mg" : host} ↗
+      </a>
+    </section>
+  );
+}
 export function Detail({ path }: { path: string }) {
   const { data, status } = useData<Item>(path);
   const meds = data?.kind === "medicines";
@@ -273,26 +397,24 @@ export function Detail({ path }: { path: string }) {
         <>
           <h1>{data.name}</h1>
           {data.id === "in-pmbjp" && <Kendras />}
+          {meds && <MedicineInfo item={data} />}
+          <Card item={data} reference={data} full />
           {meds && (
-            <>
-              <p>
-                Consult a qualified doctor or pharmacist before changing any
-                prescribed medicine.
-              </p>
-              <h2>Compare formulations</h2>
+            <section>
+              <h2>Reviewed alternatives</h2>
               {alternatives.data?.length === 0 ? (
-                <p>No verified alternatives for this formulation yet.</p>
+                <p>No reviewed alternative is listed for this formulation.</p>
               ) : (
                 alternatives.status
               )}
-            </>
+              <div className="gridset">
+                {alternatives.data?.map((item) => (
+                  <Card key={item.id} item={item} reference={data} full />
+                ))}
+              </div>
+            </section>
           )}
-          <div className="gridset">
-            {[data, ...(alternatives.data ?? [])].map((item) => (
-              <Card key={item.id} item={item} reference={data} full />
-            ))}
-          </div>
-          {meds && (
+          {meds && data.details.matchedClinicalRxcui && (
             <article>
               <h2>US label · openFDA</h2>
               {label.status ??
@@ -308,6 +430,15 @@ export function Detail({ path }: { path: string }) {
                       )))}
             </article>
           )}
+          {meds && (
+            <section>
+              <h2>Find at Indian pharmacies</h2>
+              <PharmacyLinks
+                name={[data.name, data.details.form].filter(Boolean).join(" ")}
+              />
+            </section>
+          )}
+          <Reference url={data.source.url} />
         </>
       )}
     </>
@@ -596,7 +727,11 @@ export function Products({ path }: { path: string }) {
       </h2>
       <p>
         {note}{" "}
-        <a href="https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products">
+        <a
+          target="_blank"
+          rel="noopener noreferrer"
+          href="https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products"
+        >
           Kaggle · rishgeeky ↗
         </a>
       </p>
@@ -613,6 +748,10 @@ export function Products({ path }: { path: string }) {
                 <h3>{name}</h3>
                 <p>{ingredients}</p>
                 <small>{maker}</small>
+                <details>
+                  <summary>Find at Indian pharmacies</summary>
+                  <PharmacyLinks name={name} />
+                </details>
                 <details open={data.items.length === 1}>
                   <summary>Compare generic alternatives</summary>
                   {other.length ? (

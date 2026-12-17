@@ -717,3 +717,13 @@ fieldset button[aria-pressed="true"] {
 .directoryCards article.tile:has(details) { display:block; overflow-wrap:anywhere; }
 .directoryCards article.tile details { margin-top:1rem; }
 .directoryCards article.tile li {margin-block:.75rem;}
+.medicineProfile {margin-block:1.5rem;}
+.medicineProfile dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:1rem;background:var(--mint);padding:1.25rem;border-radius:16px;margin-block:1rem 2rem;}
+.medicineProfile dt {font-size:.9rem;color:var(--muted);}
+.medicineProfile dd {font-weight:700;overflow-wrap:anywhere;}
+.medicineProfile li {padding-block:.6rem;border-bottom:1px solid var(--line);}
+.medicineProfile ul {list-style:none;padding:0;margin-bottom:1rem;}
+.shopGrid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:.7rem;}
+.shopGrid a {background:var(--mint);color:var(--ink);border-radius:12px;padding:1rem;font-weight:650;}
+.shopGrid a:hover {text-decoration:underline;}
+.shopLinks {margin-bottom:1.5rem;overflow-wrap:anywhere;}
