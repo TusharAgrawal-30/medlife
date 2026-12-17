@@ -10,7 +10,9 @@ export default async function Page({
 }: PageProps<"/[...path]">) {
   const { path } = await params,
     [p, id] = path,
-    { q } = await searchParams;
+    { q, code, expired } = await searchParams;
+  if (p === "reset" && !id && typeof code === "string" && code)
+    redirect("/auth/exchange?recovery=1&code=" + encodeURIComponent(code));
   if (path.length > 2) notFound();
   if (
     [
@@ -39,7 +41,17 @@ export default async function Page({
   }
   if (id) notFound();
   if (["register", "login", "forgot", "confirm"].includes(p))
-    return <Account mode={p} email="" name="" />;
+    return (
+      <>
+        {expired === "1" && (
+          <p role="alert">
+            This email link could not be verified. Open it in the browser where
+            you requested it, or request another link.
+          </p>
+        )}
+        <Account mode={p} email="" name="" />
+      </>
+    );
   if (
     !["saved", "profile", "settings", "dashboard", "reset", "admin"].includes(p)
   )

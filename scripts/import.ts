@@ -63,6 +63,7 @@ write(
   .catch((e) => {
     console.error(
       e.name,
+      e.code,
       e.issues?.map((i: { path: string[] }) => i.path),
     );
     process.exitCode = 1;

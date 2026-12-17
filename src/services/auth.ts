@@ -91,3 +91,9 @@ export async function auth(action: string, input: unknown) {
     );
   return true;
 }
+
+export async function exchange(code: string) {
+  const { auth } = await client();
+  const result = await auth.exchangeCodeForSession(code);
+  return !result.error && Boolean(result.data.session);
+}

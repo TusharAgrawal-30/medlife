@@ -272,6 +272,6 @@ export async function write(
       });
       return { changed, skipped: rows.length - changed };
     },
-    { timeout: 30000 },
+    { timeout: actor === "cli" ? 240000 : 30000 },
   );
 }
