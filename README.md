@@ -102,3 +102,8 @@ The database test uses an ephemeral PGlite instance on 127.0.0.1 port 35439. Lea
 ## Current limits
 
 The local limiter is process-scoped. Search terms can appear in browser URLs and infrastructure logs. Public medicine searches also query RxNorm after three characters. Pharmacy discovery opens Google Maps externally. Inventory is marked unknown after one hour. Data.gov sync reads up to 100 records and skips existing IDs. Price corrections require explicit review. There is no automatic PMBI feed, clinical matching engine, personalized eligibility decision or live stock contract. Hindi and Kannada cover directory navigation, selected labels and imported translations. Other screens include English. The UI supports a theme toggle during the current page session. ESLint 9 matches the installed Next plugins' peer ranges but is deprecated. Recheck support before release.
+
+### Indian catalogue
+Run `npm run india` for validation. On a reviewed development database use `npm run india -- --apply` to publish missing source-linked entries. Existing IDs are skipped. Recheck labels and programme rules before release. Near matches are suggestions only. The search considers up to 2,000 published names for spelling corrections.
+
+For local demos during a database outage, run `npm run reference` in a second terminal and start Next with `MEDLIFE_REFERENCE=local npm start`. This disposable loopback database is only for public medicine and scheme lookups. Profiles, saves and administration still require hosted PostgreSQL. Use on a trusted development computer only.

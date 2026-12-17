@@ -12,7 +12,9 @@
     "postinstall": "prisma generate",
     "typecheck": "next typegen && tsc --noEmit",
     "layout": "node tests/layout.mjs",
-    "test:db": "node --import tsx --test tests/database.test.ts"
+    "test:db": "node --import tsx --test tests/database.test.ts",
+    "reference": "node scripts/reference.mjs",
+    "india": "node --env-file-if-exists=.env --import tsx scripts/india.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

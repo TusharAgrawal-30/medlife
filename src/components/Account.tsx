@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { api, run, useData } from "./api";
 import { useLanguage } from "@/context/LanguageContext";
+import { LANGUAGE_LABELS, Language } from "@/i18n/translations";
 import { Actions } from "./Home";
 import Link from "next/link";
 export function Dashboard({ name }: { name: string }) {
@@ -139,6 +140,21 @@ export function Account({
       <div className="row">
         {mode === "settings" ? (
           <>
+            <fieldset>
+              <legend>Language / भाषा / ಭಾಷೆ</legend>
+              <div className="row">
+                {Object.entries(LANGUAGE_LABELS).map(([key, label]) => (
+                  <button
+                    type="button"
+                    key={key}
+                    aria-pressed={lang === key}
+                    onClick={() => setLang(key as Language)}
+                  >
+                    {label.native}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
             <Link href="/profile">Edit profile</Link>
             <Link href="/reset">Change password</Link>
             <button

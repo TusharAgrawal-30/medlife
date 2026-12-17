@@ -55,7 +55,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
   const links = [
     ["dashboard", "Overview", LayoutDashboard],
     ["medicines", n.medicines, Pill],
-    ["alternatives", "Generic alternatives", Columns2],
+    ["alternatives", n.alternatives, Columns2],
     ["schemes", n.schemes, ShieldCheck],
     ["availability", n.pharmacy, MapPin],
     ["saved", n.saved, Bookmark],

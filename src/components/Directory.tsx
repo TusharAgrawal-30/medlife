@@ -5,6 +5,38 @@ import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import { api, run, useData, Item } from "./api";
 import type { places, rx, listings } from "@/services/external";
+function Listen({ text, lang }: { text: string; lang: string }) {
+  const [msg, set] = useState("");
+  return (
+    <>
+      <button
+        className="listen"
+        onClick={() => {
+          if (!("speechSynthesis" in window))
+            return set("Speech unavailable on this device.");
+          const speech = window.speechSynthesis;
+          speech.cancel();
+          const voice = speech
+            .getVoices()
+            .find((v) => v.lang.startsWith(lang) && v.localService);
+          if (!voice)
+            return set(
+              "Install a local voice for this language in device settings.",
+            );
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.voice = voice;
+          utterance.lang = voice.lang;
+          utterance.onerror = () => set("Could not play audio.");
+          set("");
+          speech.speak(utterance);
+        }}
+      >
+        {lang === "hi" ? "सुनें" : lang === "kn" ? "ಆಲಿಸಿ" : "Listen"}
+      </button>
+      <span role="status">{msg}</span>
+    </>
+  );
+}
 const date = (v: string) => new Date(v).toLocaleDateString("en-IN");
 function Card({
   item,
@@ -37,6 +69,12 @@ function Card({
           .join(" · ")}
       </p>
       <p>{v.summary}</p>
+      {kind === "schemes" && v.summary && (
+        <Listen
+          text={(tr?.name ?? name) + ". " + v.summary}
+          lang={tr ? lang : "en"}
+        />
+      )}
       {d.price && (
         <b>
           ₹{d.price.paise / 100} / {d.price.pack} · {date(d.price.verifiedAt)}
@@ -162,13 +200,18 @@ export function Results({
   const { data, status } = useData<Item[]>(
     path + (path.includes("?") ? "&" : "?") + "page=" + page,
   );
+  const { t } = useLanguage();
   if (featured && data?.length === 0) return null;
   return (
     <>
       {featured && !!data?.length && (
-        <h2>
-          {path === "schemes" ? "Healthcare schemes" : "Reviewed medicines"}
-        </h2>
+        <h2>{path === "schemes" ? t.nav.schemes : t.nav.medicines}</h2>
+      )}
+      {data?.[0]?.possibleSpelling && (
+        <p role="status">
+          Possible spelling: <strong>{data[0].possibleSpelling}</strong>. Check
+          your label before choosing a result.
+        </p>
       )}
       {data?.length === 0 ? (
         <p role="status">
@@ -181,7 +224,7 @@ export function Results({
       ) : (
         status
       )}
-      <div className="gridset">
+      <div className="gridset directoryCards">
         {data?.slice(0, featured ? 3 : 12).map((item) =>
           compare ? (
             <Link href={"/medicines/" + item.id} key={item.id} className="tile">
@@ -194,7 +237,7 @@ export function Results({
                     .join(" · ")}
                 </small>
                 <br />
-                Check alternatives →
+                {t.nav.alternatives} →
               </span>
             </Link>
           ) : (
@@ -232,7 +275,7 @@ export function Detail({ path }: { path: string }) {
                 Consult a qualified doctor or pharmacist before changing any
                 prescribed medicine.
               </p>
-              <h2>Compare reviewed alternatives</h2>
+              <h2>Compare formulations</h2>
               {alternatives.data?.length === 0 ? (
                 <p>No verified alternatives for this formulation yet.</p>
               ) : (
@@ -364,16 +407,22 @@ export function Directory({
   alternatives: boolean;
 }) {
   const {
-      t: { nav: n },
+      t: {
+        nav: n,
+        home: { searchNow: useSearchLabel },
+      },
     } = useLanguage(),
     [filters, set] = useState<Record<string, string>>({ q: initial });
+  const { lang } = useLanguage();
   const [term, change] = useState(initial);
   const { q } = filters,
     med = type === "medicines",
     scheme = type === "schemes";
   const categories = useData<{ category: string }[]>(type + "/categories");
   const concepts = useData<Awaited<ReturnType<typeof rx>>>(
-    med && q.length > 2 ? "medicines/rx?q=" + encodeURIComponent(q) : "",
+    med && !alternatives && q.length > 2
+      ? "medicines/rx?q=" + encodeURIComponent(q)
+      : "",
   );
   const path = type + "?" + new URLSearchParams(filters);
   const suggestions = useData<Item[]>(
@@ -394,7 +443,7 @@ export function Directory({
         compact={!alternatives}
         title={
           alternatives
-            ? "Generic alternatives"
+            ? n.alternatives
             : med
               ? n.medicines
               : scheme
@@ -403,7 +452,11 @@ export function Directory({
         }
         description={
           alternatives
-            ? "Search for your medicine to compare reviewed options with the same ingredients, strength and form."
+            ? {
+                en: "Search by Indian brand or ingredient. Check the spelling, strength and form on your pack.",
+                hi: "दवा का ब्रांड या घटक खोजें। पैक पर नाम, मात्रा और रूप जाँचें।",
+                kn: "ಬ್ರ್ಯಾಂಡ್ ಅಥವಾ ಘಟಕವನ್ನು ಹುಡುಕಿ. ಪ್ಯಾಕ್ ಮೇಲಿನ ಹೆಸರು ಮತ್ತು ಪ್ರಮಾಣ ಪರಿಶೀಲಿಸಿ.",
+              }[lang]
             : med
               ? "Look up a brand or active ingredient to check its formulation and source."
               : scheme
@@ -439,20 +492,28 @@ export function Directory({
             }}
             placeholder={
               med
-                ? "Brand or generic name"
+                ? {
+                    en: "Brand or generic name",
+                    hi: "ब्रांड या जेनेरिक नाम",
+                    kn: "ಬ್ರ್ಯಾಂಡ್ ಅಥವಾ ಜೆನೆರಿಕ್ ಹೆಸರು",
+                  }[lang]
                 : scheme
-                  ? "Scheme name or state"
+                  ? {
+                      en: "Scheme name or state",
+                      hi: "योजना या राज्य",
+                      kn: "ಯೋಜನೆ ಅಥವಾ ರಾಜ್ಯ",
+                    }[lang]
                   : "City or PIN code"
             }
           />
-          <button>Search</button>
+          <button>{useSearchLabel}</button>
           <datalist id="matches">
             {suggestions.data?.map((m) => (
               <option value={m.name} key={m.id} />
             ))}
           </datalist>
         </form>
-        {med && (
+        {med && !alternatives && (
           <p className="hint">
             Searches of 3+ characters also check NIH RxNorm (US).
           </p>
@@ -499,7 +560,15 @@ export function Directory({
       )}
       {(q || !!categories.data?.length) && (
         <section aria-live="polite">
-          <h2>{q ? "Results for “" + q + "”" : "Reviewed listings"}</h2>
+          <h2>
+            {q
+              ? "Results for “" + q + "”"
+              : scheme
+                ? n.schemes
+                : med
+                  ? n.medicines
+                  : "Reviewed listings"}
+          </h2>
           <Results key={path} path={path} compare={alternatives} />
         </section>
       )}
@@ -523,7 +592,7 @@ export function Directory({
           </a>
         </section>
       )}
-      {med && q.length > 2 && (
+      {med && !alternatives && q.length > 2 && (
         <article>
           <h2>NIH RxNorm · US concepts</h2>
           <p>Related search results only. Indian brands may be missing.</p>
@@ -540,11 +609,13 @@ export function Directory({
           >
             Search DailyMed for US labels ↗
           </a>
-          {concepts.data?.map((c) => (
-            <p key={c.rxcui}>
-              {c.name} · {c.type} · RxCUI {c.rxcui}
-            </p>
-          ))}
+          {concepts.data
+            ?.filter((c) => c.name.toLowerCase().includes(q.toLowerCase()))
+            .map((c) => (
+              <p key={c.rxcui}>
+                {c.name} · {c.type} · RxCUI {c.rxcui}
+              </p>
+            ))}
         </article>
       )}
       {!med && !scheme && <Nearby key={q} q={q} />}

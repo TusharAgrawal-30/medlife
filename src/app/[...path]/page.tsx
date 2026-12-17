@@ -73,7 +73,7 @@ export default async function Page({
     return (
       <>
         <Dashboard name={user.name} />
-        <h2>Explore healthcare schemes</h2>
+
         <Results path="schemes" featured />
       </>
     );

@@ -6,6 +6,7 @@ import type { z } from "zod";
 import type { record } from "@/services/catalog";
 export type Item = Omit<z.output<typeof record>, "source"> & {
   source: { url: string };
+  possibleSpelling?:string;
   verifiedAt: string;
   status: string;
 };

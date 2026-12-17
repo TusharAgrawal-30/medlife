@@ -153,3 +153,10 @@ test("listing and pharmacy boundaries, data.gov response and provider errors", a
   );
   await assert.rejects(listings("test"));
 });
+import { nearName } from "../src/services/match";
+test("Indian medicine spelling suggestions never correct doses", () => {
+  assert.ok(nearName("citrizine", "Cetirizine"));
+  assert.ok(nearName("Cetrizine", "Cetirizine"));
+  assert.equal(nearName("Dolo 650", "Dolo 500"), false);
+  assert.equal(nearName("Cetirizine", "Levocetirizine"), false);
+});

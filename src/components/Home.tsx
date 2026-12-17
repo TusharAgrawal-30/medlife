@@ -20,7 +20,7 @@ export function Actions() {
       {(
         [
           ["medicines", n.medicines, Pill],
-          ["alternatives", "Generic alternatives", Columns2],
+          ["alternatives", n.alternatives, Columns2],
           ["schemes", n.schemes, ShieldCheck],
           ["availability", n.pharmacy, MapPin],
         ] as const
@@ -51,8 +51,8 @@ export default function Home() {
         <SearchBox />
       </Guide>
       <Actions />
-      <Results path="medicines" featured />
       <Results path="schemes" featured />
+      <Results path="medicines" featured />
       <section className="resources">
         <h2>Official health resources</h2>
         <p>

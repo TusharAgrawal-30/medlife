@@ -1,7 +1,8 @@
+import { nearName } from "@/services/match";
 import { cachedLabel } from "@/services/cache";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { db, published } from "@/lib/db";
+import { catalogue, db, published } from "@/lib/db";
 import { auth, current, Failure } from "@/services/auth";
 import { personal, stats } from "@/services/stats";
 import { kind, id, write, record } from "@/services/catalog";
@@ -240,16 +241,17 @@ async function dispatch(req: NextRequest) {
       url.searchParams.has("publish") ? "publish" : "draft",
     );
   }
+  const listingsDb = admin || type === "pharmacies" ? db : catalogue;
   const base = { kind: type, ...(admin ? { status } : published) };
   if (key === "categories")
-    return db.listing.findMany({
+    return listingsDb.listing.findMany({
       where: base,
       distinct: ["category"],
       select: { category: true },
       orderBy: { category: "asc" },
     });
   if (key && key !== "search") {
-    const item = await db.listing.findFirst({
+    const item = await listingsDb.listing.findFirst({
       where: { ...base, id: id.parse(key) },
       include: { source: true },
     });
@@ -262,7 +264,7 @@ async function dispatch(req: NextRequest) {
       return code ? cachedLabel(code, () => label(code)) : null;
     }
     if (sub === "alternatives" && type === "medicines")
-      return db.listing.findMany({
+      return listingsDb.listing.findMany({
         where: {
           ...published,
           kind: type,
@@ -277,23 +279,50 @@ async function dispatch(req: NextRequest) {
     contains: v.replace(/[\\%_]/g, "\\$&"),
     mode: "insensitive" as const,
   });
-  return db.listing.findMany({
-    ...paging,
-    where: {
-      ...base,
-      category: category || undefined,
-      manufacturer: contains(manufacturer),
-      region: contains(region),
-      authority: authority || undefined,
-      OR: [
-        { name: contains(q) },
-        { generic: contains(q) },
-        { region: contains(q) },
-      ],
-    },
-    include: { source: true },
-    orderBy: [{ name: sort }, { id: "asc" }],
+  const lookup = (terms: string[]) =>
+    listingsDb.listing.findMany({
+      ...paging,
+      where: {
+        ...base,
+        category: category || undefined,
+        manufacturer: contains(manufacturer),
+        region: contains(region),
+        authority: authority || undefined,
+        OR: terms.flatMap((term) => [
+          { name: contains(term) },
+          { generic: contains(term) },
+          { region: contains(term) },
+        ]),
+      },
+      include: { source: true },
+      orderBy: [{ name: sort }, { id: "asc" }],
+    });
+  const direct = await lookup([q]);
+  if (
+    admin ||
+    type !== "medicines" ||
+    direct.length ||
+    page !== 1 ||
+    !/^[a-z]{6,}$/i.test(q)
+  )
+    return direct;
+  const candidates = await listingsDb.listing.findMany({
+    where: base,
+    select: { name: true, generic: true },
+    take: 2000,
+    orderBy: { id: "asc" },
   });
+  const names = [
+    ...new Set(
+      candidates
+        .flatMap((row) => [row.name, row.generic])
+        .filter((name) => nearName(q, name)),
+    ),
+  ];
+  if (names.length !== 1) return [];
+  return (await lookup(names))
+    .filter((r) => r.generic === names[0] || r.name === names[0])
+    .map((row) => ({ ...row, possibleSpelling: names[0] }));
 }
 async function handle(req: NextRequest) {
   const headers = { "Cache-Control": "private, no-store" };
