@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
+import { PharmacyLinks } from "./PharmacyLinks";
 import Link from "next/link";
 import type { places, listings } from "@/services/external";
 import { api, useData } from "./api";
@@ -204,30 +205,7 @@ export function Nearby({ q }: { q: string }) {
               </Link>
             </p>
           )}
-          {!busy && !links.length && (
-            <div className="row">
-              <a
-                href={
-                  "https://www.1mg.com/search/all?name=" +
-                  encodeURIComponent(medicine)
-                }
-                target="_blank"
-                rel="noreferrer"
-              >
-                Search Tata 1mg ↗
-              </a>
-              <a
-                href={
-                  "https://pharmeasy.in/search/all?name=" +
-                  encodeURIComponent(medicine)
-                }
-                target="_blank"
-                rel="noreferrer"
-              >
-                Search PharmEasy ↗
-              </a>
-            </div>
-          )}
+          {!busy && <PharmacyLinks name={medicine} />}
           {links.map((x) => (
             <p key={x.link}>
               <a target="_blank" rel="noreferrer" href={x.link}>

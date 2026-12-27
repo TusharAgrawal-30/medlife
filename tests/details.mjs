@@ -21,8 +21,8 @@ try {
   assert.equal(await shops.count(), 4);
   for (const link of await shops.all()) {
     assert.equal(await link.getAttribute("target"), "_blank");
-    const url = new URL(await link.getAttribute("href"));
-    if (url.search) assert.match(url.searchParams.get("name"), /Allegra 120/);
+    const url = new URL(await link.getAttribute("href"), base);
+    assert.match(url.searchParams.get("q"), /Allegra 120/);
   }
   const source = page.getByRole("link", { name: /Open full page on Tata 1mg/ });
   assert.equal(await source.getAttribute("target"), "_blank");

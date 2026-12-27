@@ -1,4 +1,5 @@
 "use client";
+import { PharmacyLinks } from "./PharmacyLinks";
 import { Translate, ProgrammeSearch } from "./Access";
 import { Kendras } from "./Kendras";
 import { useState } from "react";
@@ -341,48 +342,6 @@ function MedicineInfo({ item }: { item: Item }) {
     </section>
   );
 }
-function PharmacyLinks({ name }: { name: string }) {
-  const [message, setMessage] = useState("");
-  const query = encodeURIComponent(name);
-  const shops = [
-    ["Tata 1mg", "https://www.1mg.com/search/all?name=" + query, "Search"],
-    ["PharmEasy", "https://pharmeasy.in/search/all?name=" + query, "Search"],
-    ["Apollo Pharmacy", "https://www.apollopharmacy.in/", "Visit"],
-    ["Netmeds", "https://www.netmeds.com/", "Visit"],
-  ];
-  return (
-    <div className="shopLinks">
-      <p>
-        Check the strength, form, price and stock on each website. For Apollo
-        and Netmeds, paste the name into their search box.
-      </p>
-      <div className="row">
-        <strong>{name}</strong>
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(name);
-              setMessage("Copied");
-            } catch {
-              setMessage("Select the medicine name to copy it manually.");
-            }
-          }}
-        >
-          Copy name
-        </button>
-        <small role="status">{message}</small>
-      </div>
-      <div className="shopGrid">
-        {shops.map(([label, url, verb]) => (
-          <a key={label} href={url} target="_blank" rel="noopener noreferrer">
-            {verb} {label} ↗
-          </a>
-        ))}
-      </div>
-    </div>
-  );
-}
 function Reference({ url }: { url: string }) {
   const host = new URL(url).hostname.replace(/^www\./, "");
   return (
@@ -719,14 +678,19 @@ export function Directory({
 }
 
 export function Products({ path }: { path: string }) {
+  const [checked, setChecked] = useState(
+    !new URLSearchParams(path.split("?")[1]).get("q"),
+  );
+
   const [page, setPage] = useState(1);
   const { data, status } = useData<{
     count: number;
     items: {
       row: [string, string, string];
+      rx?: string;
       other: [string, string, string][];
     }[];
-  }>(path + "&page=" + page);
+  }>(path + "&checked=" + Number(checked) + "&page=" + page);
   const { lang } = useLanguage();
   const [title, note] =
     lang === "hi"
@@ -750,7 +714,21 @@ export function Products({ path }: { path: string }) {
         {data && " · " + data.count.toLocaleString("en-IN")}
       </h2>
       <p>
-        {note}{" "}
+        <button
+          type="button"
+          aria-pressed={checked}
+          onClick={() => {
+            setPage(1);
+            setChecked(!checked);
+          }}
+        >
+          {checked ? "Browse all products" : "Show API-checked tablets"}
+        </button>
+      </p>
+      <p>
+        {checked
+          ? "Automated review matches the listed ingredient, strength and oral tablet form against NIH RxTerms. A pharmacist should confirm the pack and any alternative."
+          : note}{" "}
         <a
           target="_blank"
           rel="noopener noreferrer"
@@ -767,41 +745,58 @@ export function Products({ path }: { path: string }) {
       ) : (
         <>
           <div className="gridset directoryCards">
-            {data.items.map(({ row: [name, ingredients, maker], other }, i) => (
-              <article className="tile" key={name + i}>
-                <h3>{name}</h3>
-                <p>{ingredients}</p>
-                <small>{maker}</small>
-                <details>
-                  <summary>Find at Indian pharmacies</summary>
-                  <PharmacyLinks name={name} />
-                </details>
-                <details open={data.items.length === 1}>
-                  <summary>Compare generic alternatives</summary>
-                  {other.length ? (
-                    <>
-                      <p>
-                        Other tablets with the same listed ingredient and
-                        strength. Equivalence has not been verified. Ask a
-                        pharmacist before switching.
-                      </p>
-                      <ul>
-                        {other.map(([brand, composition, company]) => (
-                          <li key={brand}>
-                            <strong>{brand}</strong> · {composition} · {company}
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  ) : (
+            {data.items.map(
+              ({ row: [name, ingredients, maker], other, rx }, i) => (
+                <article className="tile" key={name + i}>
+                  <h3>{name}</h3>
+                  <p>{ingredients}</p>
+                  <small>{maker}</small>
+                  {rx && (
                     <p>
-                      No reliable comparison in this directory for this form and
-                      strength.
+                      <a
+                        href={
+                          "https://mor.nlm.nih.gov/RxNav/search?searchBy=RXCUI&searchTerm=" +
+                          rx
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        RxNorm formulation · {rx} ↗
+                      </a>
                     </p>
                   )}
-                </details>
-              </article>
-            ))}
+                  <details>
+                    <summary>Find at Indian pharmacies</summary>
+                    <PharmacyLinks name={name} />
+                  </details>
+                  <details open={data.items.length === 1}>
+                    <summary>Compare generic alternatives</summary>
+                    {other.length ? (
+                      <>
+                        <p>
+                          Other tablets with the same listed ingredient and
+                          strength. Equivalence has not been verified. Ask a
+                          pharmacist before switching.
+                        </p>
+                        <ul>
+                          {other.map(([brand, composition, company]) => (
+                            <li key={brand}>
+                              <strong>{brand}</strong> · {composition} ·{" "}
+                              {company}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <p>
+                        No reliable comparison in this directory for this form
+                        and strength.
+                      </p>
+                    )}
+                  </details>
+                </article>
+              ),
+            )}
           </div>
           {data.count > 12 && (
             <div>

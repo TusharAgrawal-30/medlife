@@ -101,16 +101,17 @@ export async function label(rxcui: string) {
     ) ?? null
   );
 }
-export async function listings(q: string) {
+export async function listings(q: string, domain?: string) {
   const data = await request(
     "Serper",
     "https://google.serper.dev/search",
     z.object({ organic: z.array(z.unknown()).default([]) }),
     { "X-API-KEY": key(process.env.SERPER_API_KEY?.trim()) },
     {
-      q:
-        q +
-        " (site:1mg.com/drugs OR site:pharmeasy.in OR site:netmeds.com OR site:apollopharmacy.in)",
+      q: domain
+        ? "site:" + domain + " " + q
+        : q +
+          " (site:1mg.com/drugs OR site:pharmeasy.in OR site:netmeds.com OR site:apollopharmacy.in)",
       gl: "in",
       hl: "en",
       num: 10,

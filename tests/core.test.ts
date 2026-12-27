@@ -208,3 +208,21 @@ test("new records validate and modified or ambiguous formulations are excluded",
     undefined,
   );
 });
+
+import { stores, destination } from "../src/services/shop";
+test("pharmacy lookup retains the selected product and rejects other strengths or hosts", () => {
+  for (const domain of Object.keys(stores)) {
+    const link = "https://" + domain + "/otc/crocin-650";
+    const name = "Crocin 650 Tablet";
+    const title = "Buy Crocin 650mg Tablet online";
+    assert.equal(destination(domain, name, [{ link, title }]), link);
+    const fallback = new URL(
+      destination(domain, name, [
+        { link, title: "Crocin 500mg Tablet" },
+        { link: "https://example.org/otc/test", title },
+        { link, title: "Crocin 650mg Tablet SR" },
+      ]),
+    );
+    assert.equal(fallback.searchParams.get("q"), "site:" + domain + " " + name);
+  }
+});

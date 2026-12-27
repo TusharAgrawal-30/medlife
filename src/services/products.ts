@@ -1,3 +1,4 @@
+import rx from "./rx-tablets.json";
 import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { db } from "../lib/db";
@@ -97,6 +98,14 @@ export function tabletKey([name, composition]: Product) {
   if (label[3] && label[3].toLowerCase() !== dose[3].toLowerCase()) return;
   return dose[1].trim().toLowerCase() + " " + dose[2] + dose[3].toLowerCase();
 }
+const codes: Record<string, string> = rx;
+function code(row: Product) {
+  const k = tabletKey(row);
+  return k && row[2].trim() && /\dmg Tablet$/i.test(row[0])
+    ? codes[k]
+    : undefined;
+}
+let checked: Product[] = [];
 let comparable: Product[] | undefined;
 let groups: Map<string, Product[]> | undefined;
 export async function comparisons(
@@ -104,6 +113,7 @@ export async function comparisons(
   page: number,
   manufacturer = "",
   sort = "asc",
+  checkedOnly = false,
 ) {
   const rows = await directory();
   if (!groups) {
@@ -119,12 +129,30 @@ export async function comparisons(
       .filter((g) => g.length > 1)
       .flat()
       .sort((a, b) => a[0].localeCompare(b[0]));
+    const byDose = new Map<string, Product[]>();
+    for (const row of comparable) {
+      const id = code(row);
+      if (!id) continue;
+      const list = byDose.get(id) ?? [];
+      list.push(row);
+      byDose.set(id, list);
+    }
+    checked = comparable.filter(
+      (row) => (byDose.get(code(row) ?? "")?.length ?? 0) > 1,
+    );
     groups = map;
   }
-  const featured = comparable ?? [];
-  const matches = query
-    ? await products(query, page, manufacturer, sort)
-    : null;
+  const term = key(query);
+  const featured = checkedOnly
+    ? checked.filter(
+        ([brand, generic]) =>
+          key(brand).includes(term) || key(generic).includes(term),
+      )
+    : (comparable ?? []);
+  const matches =
+    query && !checkedOnly
+      ? await products(query, page, manufacturer, sort)
+      : null;
   const list =
     matches?.items ??
     (manufacturer
@@ -150,10 +178,12 @@ export async function comparisons(
       const other = k
         ? groups
             ?.get(k)
-            ?.filter((x) => x[0] !== row[0])
+            ?.filter(
+              (x) => x[0] !== row[0] && (!checkedOnly || code(x) === code(row)),
+            )
             .slice(0, 6)
         : [];
-      return { row, other: other ?? [] };
+      return { row, rx: code(row), other: other ?? [] };
     }),
   };
 }

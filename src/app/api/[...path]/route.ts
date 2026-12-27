@@ -1,3 +1,4 @@
+import { destination, stores } from "@/services/shop";
 import { products, comparisons } from "@/services/products";
 import { nearName } from "@/services/match";
 import { cachedLabel } from "@/services/cache";
@@ -89,7 +90,13 @@ async function dispatch(req: NextRequest) {
   if (path === "india/programmes" && get && q) return schemeSearch(q);
   if (path === "availability" && get && q) return listings(q);
   if (path === "india/compare" && get)
-    return comparisons(q, page, manufacturer, sort);
+    return comparisons(
+      q,
+      page,
+      manufacturer,
+      sort,
+      url.searchParams.get("checked") === "1",
+    );
   if (path === "india/products" && get) {
     try {
       return await products(q, page, manufacturer, sort);
@@ -380,10 +387,9 @@ async function dispatch(req: NextRequest) {
 async function handle(req: NextRequest) {
   const headers = { "Cache-Control": "private, no-store" };
   try {
-    return Response.json(
-      { data: await dispatch(req), asOf: new Date() },
-      { headers },
-    );
+    const data = await dispatch(req);
+    if (data instanceof Response) return data;
+    return Response.json({ data, asOf: new Date() }, { headers });
   } catch (e) {
     const problem =
       e instanceof Failure
