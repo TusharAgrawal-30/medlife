@@ -105,15 +105,68 @@ export async function listings(q: string) {
   const data = await request(
     "Serper",
     "https://google.serper.dev/search",
-    z.object({ organic: z.array(z.object({ title: str, link: https })) }),
-    { "X-API-KEY": key(process.env.SERPER_API_KEY) },
-    { q: q + " pharmacy India", gl: "in" },
+    z.object({ organic: z.array(z.unknown()).default([]) }),
+    { "X-API-KEY": key(process.env.SERPER_API_KEY?.trim()) },
+    {
+      q:
+        q +
+        " (site:1mg.com/drugs OR site:pharmeasy.in OR site:netmeds.com OR site:apollopharmacy.in)",
+      gl: "in",
+      hl: "en",
+      num: 10,
+    },
   );
-  return data.organic.filter((x) =>
-    /(^|\.)(1mg\.com|pharmeasy\.in|netmeds\.com|apollopharmacy\.in)$/.test(
-      new URL(x.link).hostname,
-    ),
+  if (
+    data.organic.length &&
+    !data.organic.some(
+      (row) => z.object({ title: str, link: https }).safeParse(row).success,
+    )
+  )
+    throw new Unavailable();
+  return pharmacyLinks(data.organic);
+}
+export function pharmacyLinks(results: unknown[]) {
+  const seen = new Set<string>();
+  return results.flatMap((raw) => {
+    const item = z
+      .object({ title: str.trim().min(1), link: https })
+      .safeParse(raw);
+    if (!item.success) return [];
+    const url = new URL(item.data.link);
+    if (
+      url.username ||
+      url.password ||
+      url.port ||
+      !/(^|\.)(1mg\.com|pharmeasy\.in|netmeds\.com|apollopharmacy\.in)$/.test(
+        url.hostname,
+      )
+    )
+      return [];
+    const id = url.origin + url.pathname;
+    if (seen.has(id)) return [];
+    seen.add(id);
+    return [item.data];
+  });
+}
+export async function schemeSearch(term: string) {
+  const result = await request(
+    "myScheme discovery",
+    "https://google.serper.dev/search",
+    z.object({ organic: z.array(z.unknown()).default([]) }),
+    { "X-API-KEY": key(process.env.SERPER_API_KEY?.trim()) },
+    { q: "site:myscheme.gov.in/schemes/ health " + term, gl: "in", hl: "en" },
   );
+  return result.organic.flatMap((row) => {
+    const item = z.object({ title: str, link: https }).safeParse(row);
+    if (!item.success) return [];
+    const url = new URL(item.data.link);
+    return ["www.myscheme.gov.in", "myscheme.gov.in"].includes(url.host) &&
+      url.pathname.startsWith("/schemes/") &&
+      !url.username &&
+      !url.password
+      ? [item.data]
+      : [];
+  });
 }
 export async function places(
   q: string,

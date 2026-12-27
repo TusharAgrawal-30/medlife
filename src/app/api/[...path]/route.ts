@@ -7,7 +7,14 @@ import { catalogue, db, published } from "@/lib/db";
 import { auth, current, Failure } from "@/services/auth";
 import { personal, stats } from "@/services/stats";
 import { kind, id, write, record } from "@/services/catalog";
-import { government, label, listings, places, rx } from "@/services/external";
+import {
+  schemeSearch,
+  government,
+  label,
+  listings,
+  places,
+  rx,
+} from "@/services/external";
 const limits = new Map<string, number>();
 let until = 0;
 const missing = () => {
@@ -66,7 +73,7 @@ async function dispatch(req: NextRequest) {
   const { q, page, category, manufacturer, region, authority, sort, status } = z
     .object({
       q: filter,
-      page: z.coerce.number().int().min(1).max(5000).default(1),
+      page: z.coerce.number().int().min(1).max(30000).default(1),
       category: filter,
       manufacturer: filter,
       region: filter,
@@ -79,6 +86,7 @@ async function dispatch(req: NextRequest) {
   if (root === "auth" && post) return auth(a, await body());
   if (["availability", "medicines/rx", "medicines/search"].includes(path) && !q)
     throw new SyntaxError();
+  if (path === "india/programmes" && get && q) return schemeSearch(q);
   if (path === "availability" && get && q) return listings(q);
   if (path === "india/compare" && get)
     return comparisons(q, page, manufacturer, sort);
@@ -273,16 +281,34 @@ async function dispatch(req: NextRequest) {
       const code = d.matchedClinicalRxcui;
       return code ? cachedLabel(code, () => label(code)) : null;
     }
-    if (sub === "alternatives" && type === "medicines")
-      return listingsDb.listing.findMany({
+    if (sub === "alternatives" && type === "medicines") {
+      // An explicitly verified pair is useful in either direction. Recheck both records.
+      const pairs = await listingsDb.listing.findMany({
         where: {
           ...published,
           kind: type,
-          id: { in: d.alternatives },
-          updatedAt: { lte: item.updatedAt },
+          NOT: { id: item.id },
+          OR: [
+            { id: { in: d.alternatives }, updatedAt: { lte: item.updatedAt } },
+            {
+              details: { path: ["alternatives"], array_contains: [item.id] },
+              updatedAt: { gte: item.updatedAt },
+            },
+          ],
         },
         include: { source: true },
+        orderBy: { name: "asc" },
       });
+      return pairs.filter((row) => {
+        const other = record.shape.details.parse(row.details);
+        return (
+          other.form === d.form &&
+          other.strength === d.strength &&
+          d.ingredients.length > 0 &&
+          JSON.stringify(other.ingredients) === JSON.stringify(d.ingredients)
+        );
+      });
+    }
     return missing();
   }
   const contains = (v: string) => ({
@@ -302,6 +328,18 @@ async function dispatch(req: NextRequest) {
           { name: contains(term) },
           { generic: contains(term) },
           { region: contains(term) },
+          ...(type === "schemes"
+            ? [
+                { category: contains(term) },
+                {
+                  details: {
+                    path: ["summary"],
+                    string_contains: term,
+                    mode: "insensitive" as const,
+                  },
+                },
+              ]
+            : []),
         ]),
       },
       include: { source: true },

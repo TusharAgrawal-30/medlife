@@ -47,13 +47,11 @@ try {
     ctx.fillText("Dolo 650", 90, 150);
     return c.toDataURL().split(",")[1];
   });
-  await p
-    .locator(".scanPack input")
-    .setInputFiles({
-      name: "pack.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(bytes, "base64"),
-    });
+  await p.locator(".scanPack input").setInputFiles({
+    name: "pack.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(bytes, "base64"),
+  });
   await p.getByRole("button", { name: /Dolo 650/i }).click({ timeout: 45000 });
   await p.getByRole("button", { name: "Find listings" }).click();
   await p
@@ -62,7 +60,7 @@ try {
     .waitFor();
   await p.getByText(/Online listings · stock unconfirmed/).waitFor();
   await p.getByText("Use my location", { exact: true }).click();
-  await p.locator(".nearby article").first().waitFor();
+  await p.locator(".nearby .directoryCards article").first().waitFor();
   assert.ok(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );

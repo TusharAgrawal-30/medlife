@@ -1,4 +1,5 @@
 "use client";
+import { Translate, ProgrammeSearch } from "./Access";
 import { Kendras } from "./Kendras";
 import { useState } from "react";
 import { Guide, Steps, SearchIcon } from "./Guide";
@@ -72,6 +73,16 @@ function Card({
           .join(" · ")}
       </p>
       <p>{v.summary}</p>
+      {full && kind === "schemes" && (
+        <Translate
+          text={[d.summary, ...d.eligibility, ...d.benefits, d.instructions]
+            .filter(Boolean)
+            .join(" ")}
+        />
+      )}
+      {full && kind === "medicines" && (
+        <Translate text="Please check the medicine name, strength and form above. Is it available? Are there lower-cost options I can discuss with my pharmacist?" />
+      )}
       {kind === "schemes" && v.summary && (
         <Listen
           text={(tr?.name ?? name) + ". " + v.summary}
@@ -402,8 +413,20 @@ export function Detail({ path }: { path: string }) {
           {meds && (
             <section>
               <h2>Reviewed alternatives</h2>
+              <p>
+                These comparisons use linked catalogue records with matching
+                ingredients, strength and form. Ask a pharmacist to check
+                suitability before switching.
+              </p>
               {alternatives.data?.length === 0 ? (
-                <p>No reviewed alternative is listed for this formulation.</p>
+                <p>
+                  No reviewed pair yet.{" "}
+                  <Link
+                    href={"/alternatives?q=" + encodeURIComponent(data.generic)}
+                  >
+                    Search by ingredient →
+                  </Link>
+                </p>
               ) : (
                 alternatives.status
               )}
@@ -577,7 +600,7 @@ export function Directory({
         />
       )}
       {!med && !scheme && <Nearby q={q} />}
-      {!med && <Kendras key={q} initial={scheme ? "" : q} />}
+      {!med && <Kendras key={"kendras:" + q} initial={scheme ? "" : q} />}
       {med && (
         <p>
           <Link href="/schemes/in-pmbjp#kendras">
@@ -653,6 +676,7 @@ export function Directory({
           <a href="https://dailymed.nlm.nih.gov/">DailyMed drug labels ↗</a>
         </section>
       )}
+      {scheme && <ProgrammeSearch key={"programmes:" + q} query={q} />}
       {scheme && (
         <section className="resources">
           <h2>Government portals</h2>

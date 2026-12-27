@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { api, run, useData } from "./api";
@@ -59,12 +60,20 @@ export function Account({
       router.replace(url);
       router.refresh();
     };
+  const [visible, reveal] = useState(false);
+  const [sent, setSent] = useState(false);
   const { lang, setLang } = useLanguage();
   const {
+    getValues,
     register,
     handleSubmit,
-    formState: { isSubmitting },
-  } = useForm<{ name: string; email: string; password: string }>();
+    formState: { isSubmitting, errors },
+  } = useForm<{
+    name: string;
+    email: string;
+    password: string;
+    repeat: string;
+  }>();
   const title: Record<string, string> = {
     login: "Sign in",
     register: "Create account",
@@ -91,8 +100,11 @@ export function Account({
               await api(
                 "auth/" + mode,
                 "POST",
-                mode === "confirm" ? Object.fromEntries(params) : values,
+                mode === "confirm"
+                  ? Object.fromEntries(params)
+                  : { email: values.email?.trim(), password: values.password },
               );
+              if (mode === "forgot" || mode === "register") setSent(true);
               if (mode === "login") {
                 const preferences = await api("user/preferences").catch(
                   () => null,
@@ -119,19 +131,61 @@ export function Account({
         {["login", "register", "forgot"].includes(mode) && (
           <label>
             Email
-            <input type="email" required {...register("email")} />
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              onInput={() => setSent(false)}
+              {...register("email")}
+            />
           </label>
         )}
         {["login", "register", "reset"].includes(mode) && (
           <label>
             Password
             <input
-              type="password"
+              type={visible ? "text" : "password"}
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
+              maxLength={128}
               minLength={mode === "login" ? 1 : 10}
               required
               {...register("password")}
             />
           </label>
+        )}
+        {["register", "reset"].includes(mode) && (
+          <label>
+            Confirm password
+            <input
+              required
+              type={visible ? "text" : "password"}
+              autoComplete="new-password"
+              {...register("repeat", {
+                validate: (v) =>
+                  v === getValues("password") || "Passwords do not match",
+              })}
+            />
+            <small>Use at least 10 characters.</small>
+            {errors.repeat && <p role="alert">{errors.repeat.message}</p>}
+          </label>
+        )}
+        {["login", "register", "reset"].includes(mode) && (
+          <label className="criterion">
+            <input
+              type="checkbox"
+              checked={visible}
+              onChange={(e) => reveal(e.target.checked)}
+            />{" "}
+            Show password
+          </label>
+        )}
+        {sent && (
+          <p role="status">
+            Check your inbox and spam folder for the link. Open it in this
+            browser to continue.
+          </p>
         )}
         {mode !== "settings" && (
           <button disabled={isSubmitting}>{title[mode]}</button>

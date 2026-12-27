@@ -19,6 +19,8 @@ export async function personal(userId: string) {
 }
 export async function stats() {
   const [
+    services,
+    publishedSchemes,
     users,
     medicines,
     schemes,
@@ -29,6 +31,24 @@ export async function stats() {
     logs,
     trend,
   ] = await Promise.all([
+    Promise.all(
+      [
+        "Serper",
+        "myScheme discovery",
+        "Google Maps",
+        "data.gov.in",
+        "RxNorm",
+        "openFDA",
+      ].map(async (action) => ({
+        action,
+        last: await db.apiRequestLog.findFirst({
+          where: { action },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true, success: true },
+        }),
+      })),
+    ),
+    db.listing.count({ where: { kind: "schemes", ...published } }),
     db.userProfile.count(),
     db.listing.count({ where: { kind: "medicines" } }),
     db.listing.count({ where: { kind: "schemes" } }),
@@ -47,7 +67,17 @@ export async function stats() {
  FROM generate_series(current_date-13,current_date,'1 day') AS dates(bucket) order by bucket`,
   ]);
   return {
-    counts: { users, medicines, schemes, pharmacies, live, pending, failures },
+    services,
+    counts: {
+      publishedSchemes,
+      users,
+      medicines,
+      schemes,
+      pharmacies,
+      live,
+      pending,
+      failures,
+    },
     logs,
     trend,
     configured: [

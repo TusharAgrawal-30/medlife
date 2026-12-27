@@ -103,7 +103,7 @@ export function batch(input: unknown) {
 export async function write(
   input: unknown,
   actor: string,
-  mode: "import" | "draft" | "publish" | "preview",
+  mode: "import" | "draft" | "publish" | "preview" | "seed",
 ) {
   const rows = batch(input);
   if (mode === "preview") return { validated: rows.length };
@@ -112,9 +112,9 @@ export async function write(
       let changed = 0;
       for (const { id, kind, source, details: d, ...fields } of rows) {
         const old = await tx.listing.findUnique({ where: { id } });
-        if (old && mode === "import") continue;
+        if (old && (mode === "import" || mode === "seed")) continue;
         if (old && old.kind !== kind) throw new SyntaxError();
-        const live = mode === "publish",
+        const live = mode === "publish" || mode === "seed",
           now = new Date();
         if (live) {
           if (
@@ -182,11 +182,13 @@ export async function write(
           status: live ? ("PUBLISHED" as const) : ("DRAFT" as const),
           verifiedAt: live ? now : null,
         };
-        await tx.listing.upsert({
-          where: { id },
-          create: { id, ...data },
-          update: data,
-        });
+        if (mode === "seed") await tx.listing.create({ data: { id, ...data } });
+        else
+          await tx.listing.upsert({
+            where: { id },
+            create: { id, ...data },
+            update: data,
+          });
         const where = { itemId: id },
           named = (name: string) => ({
             connectOrCreate: { where: { name }, create: { name } },

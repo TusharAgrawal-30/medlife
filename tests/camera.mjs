@@ -36,8 +36,15 @@ try {
   await click(/Dolo 650/i);
   if (process.env.HOME_SCAN) {
     const box = page.getByRole("dialog");
-    await box.getByText("Dolo 650 Tablet", { exact: true }).waitFor();
+    await box
+      .getByRole("heading", { name: "Dolo 650 Tablet", exact: true })
+      .waitFor();
     await box.locator("details[open] li").first().waitFor();
+    assert.ok(
+      !(
+        await box.locator("details[open] li strong").allTextContents()
+      ).includes("Dolo 650 Tablet"),
+    );
     assert.ok(
       (await box.locator("details li").allTextContents()).every((x) =>
         x.includes("Paracetamol (650mg)"),
@@ -49,8 +56,10 @@ try {
       new URL("/api/india/compare", page.url()).href,
     );
     const { data } = await response.json();
-    assert.equal(data.count, 500);
-    console.log("Home scan, matching tablet details and 500 listings passed");
+    assert.ok(data.count > 500);
+    console.log(
+      "Home scan, matching tablet details and expanded listings passed",
+    );
   } else
     assert.equal(
       await page.getByLabel("Medicine name", { exact: true }).inputValue(),

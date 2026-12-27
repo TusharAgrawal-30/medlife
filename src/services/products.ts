@@ -97,6 +97,7 @@ export function tabletKey([name, composition]: Product) {
   if (label[3] && label[3].toLowerCase() !== dose[3].toLowerCase()) return;
   return dose[1].trim().toLowerCase() + " " + dose[2] + dose[3].toLowerCase();
 }
+let comparable: Product[] | undefined;
 let groups: Map<string, Product[]> | undefined;
 export async function comparisons(
   query: string,
@@ -114,22 +115,34 @@ export async function comparisons(
       if (!group.some((r) => r[0] === row[0])) group.push(row);
       map.set(k, group);
     }
+    comparable = [...map.values()]
+      .filter((g) => g.length > 1)
+      .flat()
+      .sort((a, b) => a[0].localeCompare(b[0]));
     groups = map;
   }
-  const eligible = [...groups.values()].filter((g) => g.length > 1);
-  const featured = eligible
-    .map((g) => g[0])
-    .concat(eligible.flatMap((g) => g.slice(1)))
-    .slice(0, 500);
+  const featured = comparable ?? [];
   const matches = query
     ? await products(query, page, manufacturer, sort)
     : null;
   const list =
     matches?.items ??
-    featured
-      .filter((x) => x[2].toLowerCase().includes(manufacturer.toLowerCase()))
-      .sort((a, b) => a[0].localeCompare(b[0]) * (sort === "desc" ? -1 : 1));
-  const items = matches ? list : list.slice((page - 1) * 12, page * 12);
+    (manufacturer
+      ? featured.filter((x) =>
+          x[2].toLowerCase().includes(manufacturer.toLowerCase()),
+        )
+      : featured);
+  const start = (page - 1) * 12;
+  const items = matches
+    ? list
+    : sort === "desc"
+      ? list
+          .slice(
+            Math.max(0, list.length - start - 12),
+            Math.max(0, list.length - start),
+          )
+          .reverse()
+      : list.slice(start, start + 12);
   return {
     count: matches?.count ?? list.length,
     items: items.map((row) => {

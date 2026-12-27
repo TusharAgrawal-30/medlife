@@ -727,3 +727,8 @@ fieldset button[aria-pressed="true"] {
 .shopGrid a {background:var(--mint);color:var(--ink);border-radius:12px;padding:1rem;font-weight:650;}
 .shopGrid a:hover {text-decoration:underline;}
 .shopLinks {margin-bottom:1.5rem;overflow-wrap:anywhere;}
+
+.stockDemo { margin-block: 2rem; padding: clamp(1rem, 3vw, 2rem); border: 1px solid currentColor; border-radius: 1rem; }
+.stockDemo summary { font-size: 1.15rem; font-weight: 700; cursor: pointer; }
+.stockDemo select { max-width: 100%; }
+.stockDemo .gridset { margin-block: 1rem; }

@@ -121,3 +121,12 @@ The directory is a snapshot. It excludes records marked discontinued and shows u
 The build fetches the [community Kendra directory](https://github.com/kunal7236/kendra-data-engine). It retains outlet codes, addresses and coordinates and excludes contact names and phone columns. Refresh by rebuilding. The browser computes straight-line distance without sending the user's coordinates to MedLife. Records without usable coordinates remain searchable by text. Confirm locations through the [PMBI locator](https://www.janaushadhi.gov.in/locate-kendra). Run `node tests/kendras.mjs` to test location, PIN and scheme search with simulated coordinates.
 
 For Vercel, use the pooled DATABASE_URL as a production secret and set NEXT_PUBLIC_APP_URL to the production origin without a trailing slash. Add the production auth callback and password reset URLs to Supabase Auth redirect settings.
+
+### Catalogue releases and service checks
+
+- Run `npm run india -- --apply --records-only` to insert missing source-linked records without replacing the Indian product cache. Existing IDs, including drafts and archived records, stay untouched. On Vercel a single production deployment can opt in with `--build-env MEDLIFE_SEED_RELEASE=coverage-v1`. Leave this unset for routine builds.
+- The comparisons directory lists all eligible tablet records in the snapshot. Reviewed links on a detail page require a published pair, matching formulation fields and a current verification. An automatic ingredient match alone does not establish interchangeability.
+- A server-only `SERPER_API_KEY` powers pharmacy listings and an optional search of myScheme pages. In Vercel, save it as a sensitive Production variable and redeploy. Use the admin service history to distinguish configuration from successful provider requests. Government directory results link out to the source and never enter the reviewed catalogue automatically.
+- The stock demo uses `src/data/demo-inventory.ts`. It has fictional outlets and browser-only quantities. A reset or reload restores sample values. No sale or order is submitted.
+- Detail pages use the browser Translator API for scheme guidance and a pharmacist enquiry. Available languages depend on the browser and installed models. The original text stays visible.
+- Run `TEST_URL=http://127.0.0.1:3199 node tests/upgrades.mjs` against the local reference build for demo inventory, password mismatch, translation with a test model, and cross-record checks.

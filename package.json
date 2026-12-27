@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "postbuild": "node scripts/seed-on-release.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "node --import tsx --test tests/core.test.ts",

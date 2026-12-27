@@ -160,3 +160,51 @@ test("Indian medicine spelling suggestions never correct doses", () => {
   assert.equal(nearName("Dolo 650", "Dolo 500"), false);
   assert.equal(nearName("Cetirizine", "Levocetirizine"), false);
 });
+
+import { pharmacyLinks, schemeSearch } from "../src/services/external";
+import { tabletKey } from "../src/services/products";
+import { programmes, additionalMedicines } from "../scripts/coverage";
+test("pharmacy links exclude unsafe, unrelated and duplicate hits", () => {
+  const link = "https://www.1mg.com/drugs/example";
+  assert.deepEqual(
+    pharmacyLinks(
+      [
+        link,
+        link + "?track=1",
+        "http://1mg.com/a",
+        "https://1mg.com.invalid/a",
+        "x",
+      ].map((link) => ({ title: "Example", link })),
+    ),
+    [{ link, title: "Example" }],
+  );
+});
+test("programme search isolates government pages", async (t) => {
+  process.env.SERPER_API_KEY = "fixture";
+  try {
+    t.mock.method(globalThis, "fetch", async () =>
+      Response.json({
+        organic: [
+          { title: "Valid", link: "https://www.myscheme.gov.in/schemes/test" },
+          { title: "Other", link: "https://example.com/schemes/test" },
+        ],
+      }),
+    );
+    assert.deepEqual(
+      (await schemeSearch("health")).map((r) => r.title),
+      ["Valid"],
+    );
+  } finally {
+    delete process.env.SERPER_API_KEY;
+  }
+});
+test("new records validate and modified or ambiguous formulations are excluded", () => {
+  const rows = [...programmes, ...additionalMedicines];
+  assert.equal(batch(rows).length, rows.length);
+  assert.equal(tabletKey(["Example SR Tablet", "Drug (10mg)", ""]), undefined);
+  assert.equal(tabletKey(["Example 20 Tablet", "Drug (10mg)", ""]), undefined);
+  assert.equal(
+    tabletKey(["Example Tablet", "Drug (10mg) + B (2mg)", ""]),
+    undefined,
+  );
+});

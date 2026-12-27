@@ -8,8 +8,9 @@ try {
     permissions: ["geolocation"],
     geolocation: { latitude: 12.9716, longitude: 77.5946 },
   });
-  await p.goto(base + "/schemes?q=jan%20ausadhi");
-  const area = p.locator("#kendras");
+  await p.goto(base + "/schemes?q=jan%20ausadhi", { waitUntil: "networkidle" });
+  const area = p.locator("#kendras:visible");
+  assert.equal(await area.count(), 1);
   await area.getByText("Find Kendras near me").click();
   await area.locator("article").first().waitFor({ timeout: 45000 });
   const distances = await area.locator("article small").allTextContents();

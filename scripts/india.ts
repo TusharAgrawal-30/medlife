@@ -1,3 +1,4 @@
+import { additionalMedicines, programmes } from "./coverage";
 import { existsSync } from "node:fs";
 import { syncProducts } from "../src/services/products";
 import { db } from "../src/lib/db";
@@ -153,7 +154,7 @@ const schemes = [
   },
 }));
 async function main() {
-  const rows = [...tablets, ...schemes];
+  const rows = [...tablets, ...additionalMedicines, ...schemes, ...programmes];
   console.log(await write(rows, "cli", "preview"));
   if (!process.argv.includes("--apply")) return;
   const existing = new Set(
@@ -165,8 +166,12 @@ async function main() {
     ).map((r) => r.id),
   );
   const fresh = rows.filter((r) => !existing.has(r.id));
-  if (fresh.length) console.log(await write(fresh, "cli", "publish"));
-  if (existsSync(".india-products.gz")) await syncProducts();
+  if (fresh.length) console.log(await write(fresh, "cli", "seed"));
+  if (
+    !process.argv.includes("--records-only") &&
+    existsSync(".india-products.gz")
+  )
+    await syncProducts();
   console.log(
     await db.listing.groupBy({ by: ["kind", "status"], _count: true }),
   );

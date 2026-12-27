@@ -82,6 +82,7 @@ test("isolated Prisma import, publication, REST search, comparisons and analytic
     });
     await write([a, b, s, p], "test", "publish");
     assert.equal((await get("medicines/search?q=FiXTure")).length, 2);
+    assert.equal((await get("medicines/a/alternatives"))[0].id, "b");
     assert.equal((await get("medicines/b/alternatives"))[0].id, "a");
     assert.equal((await get("schemes")).length, 1);
     assert.equal((await get("pharmacies")).length, 1);

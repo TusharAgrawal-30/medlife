@@ -67,7 +67,10 @@ export async function auth(action: string, input: unknown) {
         : action === "reset"
           ? await auth.updateUser(z.object({ password }).parse(input))
           : action === "register"
-            ? await auth.signUp(z.object({ email, password }).parse(input))
+            ? await auth.signUp({
+                ...z.object({ email, password }).parse(input),
+                options: { emailRedirectTo: process.env.NEXT_PUBLIC_APP_URL },
+              })
             : action === "login"
               ? await auth.signInWithPassword(
                   z

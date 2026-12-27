@@ -35,6 +35,13 @@ function DataTable({ data, edit }: { data: Row[]; edit: (row: Row) => void }) {
   return (
     <div className="overflow-auto">
       <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Status</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
         <tbody>
           {table.getRowModel().rows.map((r) => (
             <tr key={r.original.id}>
@@ -302,7 +309,16 @@ function Manager({ type }: { type: string }) {
             </button>
             {selected && (
               <button
-                onClick={() => mutate(path + "/" + selected.id, {}, "DELETE")}
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Archive " +
+                        selected.name +
+                        " and remove it from public search?",
+                    )
+                  )
+                    void mutate(path + "/" + selected.id, {}, "DELETE");
+                }}
               >
                 Archive
               </button>
@@ -353,6 +369,10 @@ function Manager({ type }: { type: string }) {
 export default function Admin() {
   const [type, set] = useState("medicines");
   const { data, status } = useData<{
+    services: {
+      action: string;
+      last: { createdAt: string; success: boolean } | null;
+    }[];
     counts: Record<string, number>;
     trend: Record<string, number>[];
     configured: { name: string; ready: boolean }[];
@@ -369,11 +389,13 @@ export default function Admin() {
               <Card key={k}>
                 <CardHeader>
                   <CardDescription>
-                    {k === "live"
-                      ? "Published medicines"
-                      : k === "pending"
-                        ? "Pending verification"
-                        : k}
+                    {k === "publishedSchemes"
+                      ? "Published schemes"
+                      : k === "live"
+                        ? "Published medicines"
+                        : k === "pending"
+                          ? "Pending verification"
+                          : k}
                   </CardDescription>
                   <CardTitle className="text-3xl">{v}</CardTitle>
                 </CardHeader>
@@ -413,6 +435,27 @@ export default function Admin() {
               </LineChart>
             </ResponsiveContainer>
           </article>
+          <details open>
+            <summary>Service health · latest request</summary>
+            <div className="gridset">
+              {data.services.map(({ action, last }) => (
+                <article key={action}>
+                  <strong>{action}</strong>
+                  <p>
+                    {last
+                      ? last.success
+                        ? "Succeeded"
+                        : "Failed"
+                      : "No recorded request"}
+                  </p>
+                  {last && (
+                    <small>{new Date(last.createdAt).toLocaleString()}</small>
+                  )}
+                </article>
+              ))}
+            </div>
+            <button onClick={() => location.reload()}>Refresh status</button>
+          </details>
           <details>
             <summary>Integrations</summary>
             {data.configured.map((v) => (
@@ -440,7 +483,7 @@ export default function Admin() {
       )}
       <div className="row">
         {["medicines", "schemes", "pharmacies", "users"].map((k) => (
-          <button key={k} onClick={() => set(k)}>
+          <button key={k} aria-pressed={type === k} onClick={() => set(k)}>
             {k}
           </button>
         ))}
