@@ -88,6 +88,19 @@ async function dispatch(req: NextRequest) {
   if (["availability", "medicines/rx", "medicines/search"].includes(path) && !q)
     throw new SyntaxError();
   if (path === "india/programmes" && get && q) return schemeSearch(q);
+  if (path === "shop" && get) {
+    const domain = url.searchParams.get("shop") ?? "";
+    if (!q || !Object.hasOwn(stores, domain)) throw new SyntaxError();
+    const results = await listings(q, domain).catch(() => []);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: destination(domain, q, results),
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
+  }
   if (path === "availability" && get && q) return listings(q);
   if (path === "india/compare" && get)
     return comparisons(

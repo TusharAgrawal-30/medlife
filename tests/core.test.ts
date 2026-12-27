@@ -226,3 +226,12 @@ test("pharmacy lookup retains the selected product and rejects other strengths o
     assert.equal(fallback.searchParams.get("q"), "site:" + domain + " " + name);
   }
 });
+
+test("shop endpoint requires an allowlisted store and a product", async () => {
+  for (const query of ["shop=example.org&q=Crocin", "shop=1mg.com"]) {
+    const result = await GET(
+      new NextRequest("http://localhost/api/shop?" + query),
+    );
+    assert.equal(result.status, 400);
+  }
+});
