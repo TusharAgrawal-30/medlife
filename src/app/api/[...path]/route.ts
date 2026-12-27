@@ -91,11 +91,21 @@ async function dispatch(req: NextRequest) {
   if (path === "shop" && get) {
     const domain = url.searchParams.get("shop") ?? "";
     if (!q || !Object.hasOwn(stores, domain)) throw new SyntaxError();
-    const results = await listings(q, domain).catch(() => []);
+    // A brand-only search can rank the actual pack above store category pages.
+    const results = await listings(q, domain).catch(() => null);
+    let location = destination(domain, q, results ?? []);
+    if (
+      results &&
+      location.startsWith("https://www.google.com/") &&
+      /tablet$/i.test(q)
+    ) {
+      const more = await listings(q).catch(() => []);
+      location = destination(domain, q, more);
+    }
     return new Response(null, {
       status: 302,
       headers: {
-        Location: destination(domain, q, results),
+        Location: location,
         "Cache-Control": "private, no-store",
         "Referrer-Policy": "no-referrer",
       },
