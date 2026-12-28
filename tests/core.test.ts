@@ -309,26 +309,45 @@ test("sparse areas merge local pharmacies, exclude distant shops and keep Kendra
   const { places } = await import("../src/services/nearby");
   process.env.SERPER_API_KEY = "test";
   try {
-    const calls = t.mock.method(globalThis, "fetch", async () =>
-      Response.json({
-        places: [
-          { title: "Example Pharmacy", latitude: 12.924, longitude: 77.499 },
-          { title: "Example Pharmacy", latitude: 12.924, longitude: 77.499 },
-          { title: "Far Pharmacy", latitude: 13, longitude: 78 },
-          {
-            title: "Cafe",
-            category: "Restaurant",
-            latitude: 12.924,
-            longitude: 77.499,
-          },
-        ],
-      }),
+    const queries = new Set<string>();
+    const calls = t.mock.method(
+      globalThis,
+      "fetch",
+      async (_url: unknown, init?: RequestInit) => {
+        const { q, ll } = JSON.parse(String(init?.body));
+        queries.add(q);
+        if (!ll.startsWith("@12.923,77.499,")) throw Error("unexpected area");
+        if (q === "chemist") return Response.json({}, { status: 503 });
+        return Response.json({
+          places: [
+            { title: "Example Pharmacy", latitude: 12.924, longitude: 77.499 },
+            { title: "Example Pharmacy", latitude: 12.924, longitude: 77.499 },
+            {
+              title: "Local Medical Store",
+              category: "Store",
+              latitude: 12.9231,
+              longitude: 77.499,
+            },
+            { title: "Far Pharmacy", latitude: 13, longitude: 78 },
+            {
+              title: "Cafe",
+              category: "Restaurant",
+              latitude: 12.924,
+              longitude: 77.499,
+            },
+          ],
+        });
+      },
     );
-    const rows = await places("", { latitude: 12.923, longitude: 77.499 });
-    assert.equal(calls.mock.callCount(), 1);
+    const lookup = () => places("", { latitude: 12.923, longitude: 77.499 });
+    const [rows] = await Promise.all([lookup(), lookup()]);
+    assert.equal(calls.mock.callCount(), 5);
+    assert.equal(queries.size, 5);
+    assert.equal(rows[0].displayName.text, "Local Medical Store");
+    assert.ok(rows[0].distanceMeters <= 15);
     assert.equal(
       rows.filter((s) => s.source === "Serper" && !s.isKendra).length,
-      1,
+      2,
     );
     assert.ok(rows.some((s) => s.source === "OpenStreetMap" && !s.isKendra));
     assert.ok(
@@ -369,11 +388,9 @@ test("pack recognition separates brand strength from unrelated pack numbers", ()
   ]);
   const read = (text: string, confirm = false) =>
     packMatches(
-      text
-        .split("|")
-        .map((line) => ({
-          words: line.split(" ").map((text) => ({ text, confidence: 90 })),
-        })),
+      text.split("|").map((line) => ({
+        words: line.split(" ").map((text) => ({ text, confidence: 90 })),
+      })),
       labels,
       confirm,
     );

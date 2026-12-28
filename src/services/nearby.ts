@@ -61,7 +61,17 @@ function median(values: number[]) {
   values.sort((a, b) => a - b);
   return values[Math.floor(values.length / 2)];
 }
-const areaCache = new Map<string, { expires: number; shops: Shop[] }>();
+const searches = [
+  ["medical store", 18],
+  ["pharmacy", 17],
+  ["medicals", 17],
+  ["chemist", 16],
+  ["drugstore", 15],
+] as const;
+const areaCache = new Map<
+  string,
+  { expires: number; shops: Promise<Shop[]> }
+>();
 async function additionalShops(center: Point) {
   if (
     !process.env.SERPER_API_KEY ||
@@ -71,19 +81,24 @@ async function additionalShops(center: Point) {
     center.lon > 98
   )
     return [];
-  const area =
-    "@" + center.lat.toFixed(2) + "," + center.lon.toFixed(2) + ",15z";
+  const area = "@" + center.lat.toFixed(3) + "," + center.lon.toFixed(3);
   const saved = areaCache.get(area);
   if (saved && saved.expires > Date.now()) return saved.shops;
-  try {
-    const shops = await localListings(area);
-    if (areaCache.size >= 250) areaCache.delete(areaCache.keys().next().value!);
-    areaCache.set(area, { shops, expires: Date.now() + 1800000 });
-    return shops;
-  } catch {
-    return [];
-  }
+  // Share in-flight calls too. A single provider error must not hide other hits.
+  const shops = Promise.allSettled(
+    searches.map(([q, zoom]) => localListings(area + "," + zoom + "z", q)),
+  ).then((results) => {
+    const entry = areaCache.get(area);
+    if (entry?.shops === shops && results.some((r) => r.status === "rejected"))
+      entry.expires = Date.now() + 60000;
+    return results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  });
+  if (areaCache.size >= 250) areaCache.delete(areaCache.keys().next().value!);
+  areaCache.set(area, { shops, expires: Date.now() + 1800000 });
+  return shops;
 }
+const shopKey = (name: string) =>
+  name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const kendra = (name: string) =>
   /jan[\s-]*a[uw]?sh[ao]dhi|jan[\s-]*aushadhi|pmbjk/i.test(name);
 export async function places(
@@ -124,22 +139,20 @@ export async function places(
     const km = distance(center, s);
     if (km <= 5) matches.push({ s, km });
   }
-  if (matches.filter(({ s, km }) => km <= 1.5 && !kendra(s.name)).length < 5) {
-    for (const shop of await additionalShops(center)) {
-      const km = distance(center, shop);
-      if (
-        km > 5 ||
-        matches.some(
-          ({ s }) =>
-            distance(s, shop) < 0.08 &&
-            (s.name.toLowerCase().replace(/[^a-z0-9]/g, "") ===
-              shop.name.toLowerCase().replace(/[^a-z0-9]/g, "") ||
-              (kendra(s.name) && kendra(shop.name))),
-        )
+
+  for (const shop of await additionalShops(center)) {
+    const km = distance(center, shop);
+    if (
+      km > 5 ||
+      matches.some(
+        ({ s }) =>
+          distance(s, shop) < 0.08 &&
+          (shopKey(s.name) === shopKey(shop.name) ||
+            (kendra(s.name) && kendra(shop.name))),
       )
-        continue;
-      matches.push({ km, s: { ...shop, source: "Serper", updated: "" } });
-    }
+    )
+      continue;
+    matches.push({ km, s: { ...shop, source: "Serper", updated: "" } });
   }
   const seen = new Set<string>();
   return matches
@@ -161,6 +174,7 @@ export async function places(
       updated: s.updated,
       nationalPhoneNumber:
         s.phone && /^\+?[\d ()-]{7,23}$/.test(s.phone) ? s.phone : undefined,
+      distanceMeters: Math.ceil(km * 1000),
       distanceKm: km.toFixed(1),
       mapUri:
         "https://www.openstreetmap.org/?mlat=" +

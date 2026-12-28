@@ -96,7 +96,7 @@ export function Nearby({ q }: { q: string }) {
         }
       },
       denied,
-      { timeout: 12000 },
+      { timeout: 12000, enableHighAccuracy: true },
     );
   }
   const result = gps ?? manual;
@@ -106,10 +106,10 @@ export function Nearby({ q }: { q: string }) {
       <h2>Local pharmacies</h2>
       <p>
         Find pharmacies within 5 km of your location or an approximate city or
-        PIN centre. In areas with few local listings, Serper receives an
-        approximate search centre rounded to two decimal places. OpenStreetMap
-        loads the visible map area. Choosing directions shares your starting
-        point and destination with the FOSSGIS routing service.
+        PIN centre. Serper receives the search centre rounded to three decimal
+        places. OpenStreetMap loads the visible map area. Choosing directions
+        shares your starting point and destination with the FOSSGIS routing
+        service.
       </p>
       <p>
         <small>

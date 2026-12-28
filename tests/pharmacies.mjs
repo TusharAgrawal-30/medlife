@@ -22,6 +22,7 @@ try {
               source: "Fixture",
               nationalPhoneNumber: "1234567890",
               distanceKm: "1.0",
+              distanceMeters: 1000,
             },
           ],
         },

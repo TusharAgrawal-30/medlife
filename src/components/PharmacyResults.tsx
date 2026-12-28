@@ -14,6 +14,12 @@ import {
   type Point,
 } from "./drivingRoute";
 
+function distanceLabel(shop: Shops[number]) {
+  return shop.distanceMeters < 1000
+    ? shop.distanceMeters + " m"
+    : shop.distanceKm + " km";
+}
+
 export function PharmacyResults({
   shops,
   origin,
@@ -29,6 +35,12 @@ export function PharmacyResults({
     "Local pharmacies": local,
     "Jan Aushadhi": kendras,
   };
+  const [radius, setRadius] = useState(5000);
+  const group = groups[filter as keyof typeof groups];
+  const nearby = useMemo(
+    () => group.filter((s) => s.distanceMeters <= radius),
+    [group, radius],
+  );
   return (
     <>
       <div className="shopFilters" role="group" aria-label="Pharmacy type">
@@ -37,17 +49,41 @@ export function PharmacyResults({
             key={name}
             disabled={!rows.length}
             aria-pressed={filter === name}
-            onClick={() => setFilter(name)}
+            onClick={() => {
+              setFilter(name);
+              setRadius(5000);
+            }}
           >
             {name} ({rows.length})
           </button>
         ))}
       </div>
-      <ResultsMap
-        key={filter}
-        shops={groups[filter as keyof typeof groups]}
-        origin={origin}
-      />
+      <div
+        className="shopFilters"
+        role="group"
+        aria-label="Straight-line distance"
+      >
+        {[500, 1000, 2000, 5000].map((m) => {
+          const count = group.filter((s) => s.distanceMeters <= m).length;
+          return (
+            <button
+              key={m}
+              disabled={!count}
+              aria-pressed={radius === m}
+              onClick={() => setRadius(m)}
+            >
+              Within {m === 500 ? "500 m" : m / 1000 + " km"} ({count})
+            </button>
+          );
+        })}
+      </div>
+      <small>
+        Nearest first by straight-line distance. Select Directions for the
+        walking route and time.
+      </small>
+      {nearby.length > 0 && (
+        <ResultsMap key={filter + radius} shops={nearby} origin={origin} />
+      )}
     </>
   );
 }
@@ -317,8 +353,8 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
             <br />
             <small>
               {!route &&
-                current.distanceKm +
-                  " km " +
+                distanceLabel(current) +
+                  " " +
                   (origin ? "straight line" : "from estimated centre") +
                   " · "}
               {current.formattedAddress || current.source}
@@ -387,7 +423,7 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
             {s.formattedAddress && <p>{s.formattedAddress}</p>}
             {s.distanceKm && (
               <small>
-                {s.distanceKm} km ·{" "}
+                {distanceLabel(s)} ·{" "}
                 {origin ? "straight line" : "from estimated centre"}
               </small>
             )}
