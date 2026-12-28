@@ -5,11 +5,13 @@ import Link from "next/link";
 import type { places, listings } from "@/services/external";
 import { api, useData } from "./api";
 import { DemoStock } from "./DemoStock";
+import { PharmacyResults } from "./PharmacyResults";
 import { ScanPack } from "./ScanPack";
 type Shops = Awaited<ReturnType<typeof places>>;
 type Links = Awaited<ReturnType<typeof listings>>;
 export function Nearby({ q }: { q: string }) {
   const [gps, setGps] = useState<{
+    origin?: [number, number];
     area: string;
     shops: Shops;
     info: string;
@@ -66,8 +68,12 @@ export function Nearby({ q }: { q: string }) {
   }, [q]);
   function locate() {
     const id = ++seq.current;
-    const update = (info: string, shops: Shops = []) => {
-      if (id === seq.current) setGps({ area: q, shops, info });
+    const update = (
+      info: string,
+      shops: Shops = [],
+      origin?: [number, number],
+    ) => {
+      if (id === seq.current) setGps({ area: q, shops, info, origin });
     };
     const denied = () =>
       update("Location unavailable. Search by city or PIN above.");
@@ -82,7 +88,11 @@ export function Nearby({ q }: { q: string }) {
             latitude,
             longitude,
           });
-          update(shops.length ? "" : "No pharmacies found within 5 km.", shops);
+          update(
+            shops.length ? "" : "No pharmacies found within 5 km.",
+            shops,
+            [latitude, longitude],
+          );
         } catch {
           update("Nearby search is unavailable. Search by city or PIN.");
         }
@@ -122,9 +132,10 @@ export function Nearby({ q }: { q: string }) {
     <section className="nearby">
       <h2>Local pharmacies</h2>
       <p>
-        Find up to 20 pharmacies within 5 km of your location or an approximate
-        city or PIN centre. MedLife searches its own directory without sharing
-        your location with a map provider.
+        Find pharmacies within 5 km of your location or an approximate city or
+        PIN centre. OpenStreetMap loads the visible map area. Choosing
+        directions shares your starting point and destination with OpenStreetMap
+        and its routing service.
       </p>
       <p>
         <small>
@@ -153,52 +164,7 @@ export function Nearby({ q }: { q: string }) {
             {gps ? "near you" : "near " + result.area}
           </h3>
           <p>Call ahead to confirm stock and opening hours.</p>
-          <div className="gridset directoryCards">
-            {result.shops.map((s, i) => (
-              <article key={i}>
-                <h3>{s.displayName.text}</h3>
-                <small>
-                  {s.source}
-                  {s.updated && " · " + s.updated}
-                </small>
-                {s.formattedAddress && <p>{s.formattedAddress}</p>}
-                {s.distanceKm && (
-                  <small>
-                    {s.distanceKm} km ·{" "}
-                    {gps ? "straight line" : "from estimated centre"}
-                  </small>
-                )}
-                <div className="row">
-                  {s.nationalPhoneNumber && (
-                    <a
-                      href={
-                        "tel:" + s.nationalPhoneNumber.replace(/[^+0-9]/g, "")
-                      }
-                    >
-                      Call {s.nationalPhoneNumber}
-                    </a>
-                  )}
-                  {s.mapUri && (
-                    <a
-                      href={s.mapUri}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      View on map ↗
-                    </a>
-                  )}
-                </div>
-                {s.regularOpeningHours?.weekdayDescriptions?.length ? (
-                  <details>
-                    <summary>Opening hours</summary>
-                    {s.regularOpeningHours.weekdayDescriptions.map((d) => (
-                      <p key={d}>{d}</p>
-                    ))}
-                  </details>
-                ) : null}
-              </article>
-            ))}
-          </div>
+          <PharmacyResults shops={result.shops} origin={gps?.origin} />
         </>
       )}
       <section className="stock">

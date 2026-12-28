@@ -17,6 +17,9 @@ try {
           data: [
             {
               displayName: { text: "Test pharmacy" },
+              lat: 12.972,
+              lon: 77.59,
+              source: "Fixture",
               nationalPhoneNumber: "1234567890",
               distanceKm: "1.0",
             },

@@ -229,13 +229,17 @@ test("shop endpoint requires an allowlisted store and a product", async () => {
 test("keyless pharmacy search handles PIN, city aliases, GPS, and unknown areas", async () => {
   const { places } = await import("../src/services/nearby");
   const gps = await places("", { latitude: 12.97, longitude: 77.59 });
+  assert.ok(gps.length > 20);
   for (const shops of [
     gps,
     await places("560001"),
     await places("Bengaluru"),
     await places("Mumbai"),
   ]) {
-    assert.ok(shops.length > 0 && shops.length <= 20);
+    assert.ok(shops.length > 0);
+    assert.ok(
+      shops.every((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon)),
+    );
     assert.ok(shops.some((s) => s.source === "OpenStreetMap"));
     assert.ok(
       shops.every(

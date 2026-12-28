@@ -105,8 +105,9 @@ export async function places(
       seen.add(key);
       return true;
     })
-    .slice(0, 20)
     .map(({ s, km }) => ({
+      lat: s.lat,
+      lon: s.lon,
       displayName: { text: s.name },
       formattedAddress: s.address,
       source: s.source,
