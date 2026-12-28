@@ -678,6 +678,12 @@ function Formulations({ q }: { q: string }) {
   const normalize = (s: string) => s.toLowerCase().replace(/[ ()]/g, "");
   return (
     <section aria-live="polite">
+      {data?.suggestion && (
+        <p role="status">
+          Possible spelling for “{q}” · <strong>{data.suggestion}</strong>.
+          Check the name on the pack.
+        </p>
+      )}
       <div className="row">
         <h2>
           {{ en: "Formulations", hi: "दवा की संरचना", kn: "ಔಷಧದ ಸಂಯೋಜನೆ" }[lang]}
@@ -700,7 +706,10 @@ function Formulations({ q }: { q: string }) {
           "These tablets match NIH RxTerms records by ingredient, strength and tablet form. Search to include other forms. "}
         Check all ingredients and strengths against the pack.{" "}
         <a
-          href="https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products"
+          href={
+            data?.items[0]?.source ??
+            "https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products"
+          }
           target="_blank"
           rel="noreferrer"
         >

@@ -34,6 +34,7 @@ export function ScanPack({
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<ScannerKey | "">("");
+  const [formOnly, setFormOnly] = useState(false);
   const [ingredient, setIngredient] = useState(false);
   const [lines, setLines] = useState<string[]>([]);
   const video = useRef<HTMLVideoElement>(null);
@@ -100,6 +101,20 @@ export function ScanPack({
     if (!active.current) return;
     setNote("checking");
     try {
+      if (formOnly) {
+        const { items }: { items: Product[] } = await api(
+          "india/products?q=" + encodeURIComponent(name),
+        );
+        const rows = items.filter((row) => labelKey(row[0]) === labelKey(name));
+        if (!rows.length || new Set(rows.map((r) => r[1])).size !== 1) {
+          setNote("notConfirmed");
+          return;
+        }
+        setMatch({ row: rows[0], other: [] });
+        if (active.current) choose?.(rows[0][0]);
+        setNote("formPossible");
+        return;
+      }
       const { items }: { items: Match[] } = await api(
         "india/compare?q=" +
           encodeURIComponent(name + (ingredient ? "mg" : "")) +
@@ -123,7 +138,8 @@ export function ScanPack({
           row: [name + " mg Tablet", products[0][1], ""],
           other: products.slice(0, 6),
         });
-        if (active.current) choose?.(name);
+        if (active.current)
+          choose?.(formulationOnly ? name + " mg Tablet" : name);
         setNote("possible");
         return;
       }
@@ -156,6 +172,7 @@ export function ScanPack({
   async function scan(file: File | HTMLCanvasElement) {
     setLines([]);
     setMatch(undefined);
+    if (formulationOnly) choose?.("");
     if (file instanceof File && file.size > 15 * 1024 * 1024)
       return setNote("size");
     setBusy(true);
@@ -170,14 +187,17 @@ export function ScanPack({
         workerBlobURL: false,
       });
       try {
-        const { matches: options, ingredient: generic } = await readPack(
-          worker,
-          file,
-          await names(),
-        );
+        const {
+          matches: options,
+          ingredient: generic,
+          formOnly: form,
+        } = await readPack(worker, file, await names());
+        setFormOnly(!!form);
         setIngredient(generic);
         setLines(options);
-        setNote(options.length ? "confirm" : "noMatch");
+        setNote(
+          options.length ? (form ? "formConfirm" : "confirm") : "noMatch",
+        );
       } finally {
         await worker.terminate();
       }
@@ -292,28 +312,31 @@ export function ScanPack({
             {match.row[1]}
             {match.row[2] && " · " + match.row[2]}
           </p>
-          <details open>
-            <summary>{copy.alternatives}</summary>
-            <p>{copy.review}</p>
-            {match.other.length ? (
-              <ul>
-                {match.other.map(([brand, composition, maker], i) => (
-                  <li key={brand + i}>
-                    <strong>{brand}</strong> · {composition} · {maker}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>{copy.none}</p>
-            )}
-          </details>
+          {!formOnly && (
+            <details open>
+              <summary>{copy.alternatives}</summary>
+              <p>{copy.review}</p>
+              {match.other.length ? (
+                <ul>
+                  {match.other.map(([brand, composition, maker], i) => (
+                    <li key={brand + i}>
+                      <strong>{brand}</strong> · {composition} · {maker}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{copy.none}</p>
+              )}
+            </details>
+          )}
         </article>
       )}
       {lines.length > 0 && (
         <div className="row">
           {lines.map((line) => (
             <button key={line} type="button" onClick={() => void lookup(line)}>
-              {line} mg
+              {line}
+              {!formOnly && " mg"}
             </button>
           ))}
         </div>

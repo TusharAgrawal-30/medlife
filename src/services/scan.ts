@@ -123,7 +123,11 @@ export function ingredientMatches(
   labels: Set<string>,
 ) {
   const hits = new Set<string>();
-  for (const { words } of lines) {
+  for (const line of lines) {
+    const words = line.words.map((w) => ({
+      ...w,
+      text: w.text.replace(/^[‘’"“”]+|[’"“”]+$/g, ""),
+    }));
     const text = words.map((w) => w.text).join(" ");
     const clear = words
       .filter((w) => w.confidence >= 70)
@@ -143,9 +147,38 @@ export function ingredientMatches(
       )
     )
       return [];
+    // A composition statement on foil is useful when the heading is clipped.
+    // Require the tablet heading elsewhere, and the explicit unit on this line.
+    if (/^each (?:uncoated |coated )?tablet contains?[:;]? /i.test(text)) {
+      const tail = words.slice(-4);
+      const [drug, standard, quantity, unit] = tail;
+      if (
+        tail.length === 4 &&
+        /^[a-z]{5,}$/i.test(drug.text) &&
+        /^(?:i|l)\.?p\.?$/i.test(standard.text) &&
+        /^\d+(?:\.\d+)?$/.test(quantity.text) &&
+        /^mg$/i.test(unit.text) &&
+        tail.every((w) => w.confidence >= 70) &&
+        lines.some((l) =>
+          l.words.some(
+            (w, i) =>
+              w.confidence >= 80 &&
+              w.text.toLowerCase() === drug.text.toLowerCase() &&
+              /^tablets?$/i.test(l.words[i + 1]?.text ?? ""),
+          ),
+        )
+      ) {
+        const name = drug.text.toLowerCase() + " " + quantity.text;
+        if (labels.has("ingredient:" + name + "mg"))
+          hits.add(name[0].toUpperCase() + name.slice(1));
+      }
+    }
     for (let i = 0; i < words.length; i++) {
       const ingredient = words[i];
-      if (!/^[a-z]{3,}$/i.test(ingredient.text) || ingredient.confidence < 70)
+      if (
+        !/^[a-z]{3,}$/i.test(ingredient.text) ||
+        ingredient.confidence < (ingredient.text.length >= 9 ? 60 : 70)
+      )
         continue;
       const form = words[i + 1];
       if (!form || !/^tablets?$/i.test(form.text) || form.confidence < 65)
@@ -167,4 +200,66 @@ export function ingredientMatches(
     }
   }
   return hits.size === 1 ? [...hits] : [];
+}
+
+// A standalone brand is a search candidate only. Never attach a nearby number
+// (it might be the tube weight or bottle volume) or infer interchangeability.
+export function formCandidates(
+  lines: { words: Word[] }[],
+  labels: Set<string>,
+) {
+  const forms = [
+    "Ointment",
+    "Gel",
+    "Cream",
+    "Lotion",
+    "Syrup",
+    "Suspension",
+    "Drops",
+    "Solution",
+    "Injection",
+    "Spray",
+    "Powder",
+    "Inhaler",
+    "Liquid",
+    "Shampoo",
+    "Patch",
+  ];
+  const visible = new Set(
+    lines.flatMap((l) =>
+      l.words
+        .filter((w) => w.confidence >= 70)
+        .map((w) => w.text.toLowerCase()),
+    ),
+  );
+  const options = new Map<string, string>();
+  for (const { words } of lines) {
+    if (
+      !words.length ||
+      words.length > 3 ||
+      words.some((w) => w.confidence < 80)
+    )
+      continue;
+    const text = words
+      .map((w) => w.text)
+      .join(" ")
+      .replace(/[®™]/g, "")
+      .trim();
+    const name = text.replace(
+      new RegExp(" (" + forms.join("|") + ")$", "i"),
+      "",
+    );
+    if (!/^[a-z]{5,}(?:[ -][a-z]{1,12}){0,2}$/i.test(name)) continue;
+    for (const form of forms) {
+      const id = labelKey(name + form);
+      if (!labels.has(id)) continue;
+      if (
+        !visible.has(form.toLowerCase()) &&
+        (name.length < 6 || forms.some((f) => visible.has(f.toLowerCase())))
+      )
+        continue;
+      options.set(id, name + " " + form);
+    }
+  }
+  return options.size <= 3 ? [...options.values()] : [];
 }

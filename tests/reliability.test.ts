@@ -57,3 +57,45 @@ test("generic tablet headings require an exact directory strength and unit", () 
   assert.deepEqual(scan(heading, "Paracetamol Tablets 650mg"), []);
   assert.deepEqual(scan(heading, "Sustained release"), []);
 });
+
+import { formCandidates } from "../src/services/scan";
+test("scanner separates a brand and form from package weight", () => {
+  const labels = new Set(["samplemfointment", "samplemflotion", "examplegel"]);
+  const lines = (...values: string[]) =>
+    values.map((line) => ({
+      words: line.split(" ").map((text) => ({ text, confidence: 90 })),
+    }));
+  assert.deepEqual(
+    formCandidates(lines("Sample-MF", "Acid Ointment", "30g"), labels),
+    ["Sample-MF Ointment"],
+  );
+  assert.deepEqual(formCandidates(lines("EXAMPLE"), labels), ["EXAMPLE Gel"]);
+  assert.deepEqual(formCandidates(lines("EXAMPLE", "Lotion"), labels), []);
+  assert.deepEqual(formCandidates(lines("Unknown"), labels), []);
+});
+test("ingredient readings require explicit milligrams and corroborated composition statements", () => {
+  const labels = new Set([
+    "ingredient:azithromycin 500mg",
+    "ingredient:paracetamol 650mg",
+  ]);
+  const scan = (...values: string[]) =>
+    ingredientMatches(
+      values.map((line) => ({
+        words: line
+          .split(" ")
+          .map((text) => ({
+            text,
+            confidence: text.startsWith('"') ? 63 : 88,
+          })),
+      })),
+      labels,
+    );
+  assert.deepEqual(scan('"Azithromycin Tablets IP 500 mg'), [
+    "Azithromycin 500",
+  ]);
+  const line = "Each uncoated tablet contains: Paracetamol IP 650 mg";
+  assert.deepEqual(scan(line), []);
+  assert.deepEqual(scan("Paracetamol Tablets IP", line), ["Paracetamol 650"]);
+  assert.deepEqual(scan("Paracetamol Tablets IP", line, "CR"), []);
+  assert.deepEqual(scan("Paracetamol Tablets IP", line + "/5ml"), []);
+});

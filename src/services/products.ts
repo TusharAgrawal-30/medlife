@@ -1,9 +1,22 @@
+import { nearName } from "./match";
 import { labelKey } from "./scan";
 import rx from "./rx-tablets.json";
 import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { db } from "../lib/db";
 
+// Supplemental listings absent from the imported snapshot. Keep provenance
+// with the product, independent of the scanner and its vocabulary.
+const additionalProducts: { row: Product; source: string }[] = [
+  {
+    row: [
+      "Digene Gel",
+      "Aluminium Hydroxide (830mg/10ml) + Magnesium Hydroxide (185mg/10ml) + Simethicone (50mg/10ml) + Sodium Carboxymethylcellulose (100mg/10ml)",
+      "Abbott",
+    ],
+    source: "https://www.apollopharmacy.in/otc/digene-mint-gel-syrup-400ml",
+  },
+];
 const prefix = "india-products-v1:";
 const file = ".india-products.gz";
 type Product = [string, string, string];
@@ -59,6 +72,9 @@ async function load() {
   const rows: Product[] = JSON.parse(
     gunzipSync(bytes, { maxOutputLength: 120000000 }).toString(),
   );
+  for (const entry of additionalProducts) {
+    if (!rows.some(([name]) => name === entry.row[0])) rows.push(entry.row);
+  }
   return rows.map((row) => ({
     row,
     name: key(row[0]),
@@ -263,7 +279,7 @@ const modifier =
 export function groupFormulations(rows: Iterable<Product>, sort = "asc") {
   const grouped = new Map<
     string,
-    { composition: string; form: string; rx?: string }
+    { composition: string; form: string; rx?: string; source?: string }
   >();
   for (const row of rows) {
     const [name, ingredients] = row;
@@ -283,7 +299,13 @@ export function groupFormulations(rows: Iterable<Product>, sort = "asc") {
     const form = [dosage, ...modifiers].join(" ");
     const id = composition.toLowerCase() + "|" + form.toLowerCase();
     const existing = grouped.get(id);
-    if (!existing?.rx) grouped.set(id, { composition, form, rx: code(row) });
+    if (!existing?.rx)
+      grouped.set(id, {
+        composition,
+        form,
+        rx: code(row),
+        source: additionalProducts.find((entry) => entry.row === row)?.source,
+      });
   }
   const collator = new Intl.Collator("en", {
     numeric: true,
@@ -298,9 +320,14 @@ export function groupFormulations(rows: Iterable<Product>, sort = "asc") {
 }
 
 let featuredFormulations: ReturnType<typeof groupFormulations> | undefined;
+let ingredients: Set<string> | undefined;
 export async function formulations(query: string, page: number, sort: string) {
   const rows = await directory();
-  const q = formulationKey(query);
+  const tabletQuery = /^([a-z]+) (\d+(?:\.\d+)?) mg tablets?$/i.exec(query);
+  const q = formulationKey(
+    tabletQuery ? tabletQuery[1] + tabletQuery[2] + "mg" : query,
+  );
+  let suggestion: string | undefined;
   let list;
   if (!query) {
     featuredFormulations ??= groupFormulations(
@@ -325,6 +352,36 @@ export async function formulations(query: string, page: number, sort: string) {
       ({ composition }) => !composition.includes("+") && matches(composition),
     );
     if (single.length) list = single;
+    if (tabletQuery) list = list.filter(({ form }) => /^tablet$/i.test(form));
+    if (!list.length && /^[a-z]{6,40}$/i.test(query)) {
+      if (!ingredients) {
+        ingredients = new Set();
+        for (const { row } of rows) {
+          const name = /^([a-z]+)\s*\([^)]*\)$/i.exec(row[1])?.[1];
+          if (name) ingredients.add(name.toLowerCase());
+        }
+      }
+      const candidates = [...ingredients].filter(
+        (name) => name !== term && nearName(term, name),
+      );
+      if (candidates.length === 1) {
+        const name = candidates[0];
+        suggestion = name[0].toUpperCase() + name.slice(1);
+        list = groupFormulations(
+          rows
+            .filter(
+              ({ row }) =>
+                !row[1].includes("+") && matchesMedicine(row[1], name),
+            )
+            .map((r) => r.row),
+          sort,
+        );
+      }
+    }
   }
-  return { items: list.slice((page - 1) * 12, page * 12), count: list.length };
+  return {
+    items: list.slice((page - 1) * 12, page * 12),
+    count: list.length,
+    suggestion,
+  };
 }

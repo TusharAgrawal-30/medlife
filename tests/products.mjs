@@ -34,6 +34,34 @@ for (const query of ["Paracetamol 500 mg", "wow", "zzzzunknown"]) {
     );
   } else assert.equal(data.count, query === "wow" ? 1 : 0);
 }
+for (const query of [
+  "paracetamo",
+  "paracetamoil",
+  "Paracetamol 650 mg Tablet",
+  "Azithromycin 500 mg Tablet",
+  "Lozivate-MF Ointment",
+  "Digene Gel",
+  "paracetamo 650",
+]) {
+  const response = await fetch(
+    base + "/api/india/formulations?q=" + encodeURIComponent(query),
+  );
+  assert.ok(response.ok);
+  const { data } = await response.json();
+  if (query === "paracetamo 650") {
+    assert.equal(data.count, 0);
+    assert.ok(!data.suggestion);
+  } else if (query.startsWith("paracetamo")) {
+    assert.equal(data.suggestion, "Paracetamol");
+    assert.ok(
+      data.count > 0 &&
+        data.items.every((row) => /^Paracetamol /i.test(row.composition)),
+    );
+  } else {
+    assert.equal(data.count, 1, query);
+    assert.equal(data.items[0].form, query.split(" ").at(-1));
+  }
+}
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } });

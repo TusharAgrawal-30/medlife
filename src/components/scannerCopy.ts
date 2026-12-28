@@ -1,5 +1,9 @@
 export const scannerCopy = {
   en: {
+    formConfirm:
+      "Check the possible name and form against the pack before searching. Strength was not verified.",
+    formPossible:
+      "Directory result only. Check the exact variant and strength on your pack.",
     scan: "Scan medicine pack",
     choose: "Choose photo",
     capture: "Capture photo",
@@ -39,6 +43,8 @@ export const scannerCopy = {
     none: "No matching alternatives in the directory.",
   },
   hi: {
+    formConfirm: "पैक पर नाम और रूप जाँचकर चुनें। ताकत की पुष्टि नहीं हुई है।",
+    formPossible: "यह सूची का परिणाम है। पैक पर दवा का रूप और ताकत जाँचें।",
     scan: "दवा के पैक को स्कैन करें",
     choose: "फ़ोटो चुनें",
     capture: "फ़ोटो लें",
@@ -76,6 +82,8 @@ export const scannerCopy = {
     none: "निर्देशिका में कोई मेल खाता विकल्प नहीं है।",
   },
   kn: {
+    formConfirm: "ಪ್ಯಾಕ್‌ನ ಹೆಸರು ಮತ್ತು ರೂಪವನ್ನು ಪರಿಶೀಲಿಸಿ ಆಯ್ಕೆ ಮಾಡಿ. ಶಕ್ತಿ ದೃಢಪಟ್ಟಿಲ್ಲ.",
+    formPossible: "ಇದು ಪಟ್ಟಿಯ ಫಲಿತಾಂಶ. ಪ್ಯಾಕ್‌ನಲ್ಲಿ ರೂಪ ಮತ್ತು ಶಕ್ತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.",
     scan: "ಔಷಧದ ಪ್ಯಾಕ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
     choose: "ಫೋಟೋ ಆಯ್ಕೆ ಮಾಡಿ",
     capture: "ಫೋಟೋ ತೆಗೆಯಿರಿ",
@@ -99,7 +107,8 @@ export const scannerCopy = {
     directoryUnavailable: "ಡೈರೆಕ್ಟರಿ ಲಭ್ಯವಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
     size: "15 MB ಗಿಂತ ಚಿಕ್ಕ ಫೋಟೋ ಬಳಸಿ.",
     reading: "ಈ ಸಾಧನದಲ್ಲೇ ಪ್ಯಾಕ್ ಓದಲಾಗುತ್ತಿದೆ…",
-    confirm: "ಕೆಳಗಿನ ಔಷಧದ ಹೆಸರು ಮತ್ತು ಮಿಲಿಗ್ರಾಂ (mg) ಶಕ್ತಿ ನಿಮ್ಮ ಪ್ಯಾಕ್‌ಗೆ ಹೊಂದಿದರೆ ಮಾತ್ರ ದೃಢಪಡಿಸಿ.",
+    confirm:
+      "ಕೆಳಗಿನ ಔಷಧದ ಹೆಸರು ಮತ್ತು ಮಿಲಿಗ್ರಾಂ (mg) ಶಕ್ತಿ ನಿಮ್ಮ ಪ್ಯಾಕ್‌ಗೆ ಹೊಂದಿದರೆ ಮಾತ್ರ ದೃಢಪಡಿಸಿ.",
     noMatch:
       "ಸ್ಪಷ್ಟ ಹೊಂದಾಣಿಕೆ ಸಿಗಲಿಲ್ಲ. ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯ ಭಾಗವನ್ನು ಕತ್ತರಿಸಿ, ಪ್ರತಿಫಲನ ತಪ್ಪಿಸಿ ಅಥವಾ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ.",
     unreadable: "ಫೋಟೋ ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸ್ಪಷ್ಟ JPEG ಬಳಸಿ ಅಥವಾ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ.",

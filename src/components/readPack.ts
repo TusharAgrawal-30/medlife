@@ -1,5 +1,9 @@
 import type { Worker, Line } from "tesseract.js";
-import { packMatches, ingredientMatches } from "@/services/scan";
+import {
+  packMatches,
+  ingredientMatches,
+  formCandidates,
+} from "@/services/scan";
 
 export async function readPack(
   worker: Worker,
@@ -78,5 +82,28 @@ export async function readPack(
   const dark = (data.blocks ?? []).flatMap((b) =>
     b.paragraphs.flatMap((p) => p.lines),
   );
-  return { matches: ingredientMatches(dark, labels), ingredient: true };
+  lines.push(...dark);
+  // Sparse OCR splits logos into short fragments. Only discard an isolated
+  // title-case fragment when a complete high-confidence word corroborates it.
+  // Preserve uppercase release markers and anything next to a name or dose.
+  const complete = lines.flatMap((l) =>
+    l.words.filter(
+      (w) => w.confidence >= 90 && /^[A-Z][a-z]{4,}$/.test(w.text),
+    ),
+  );
+  const headings = lines.filter(
+    ({ words }) =>
+      !(
+        words.length === 1 &&
+        /^[A-Z][a-z]$/.test(words[0].text) &&
+        complete.some((w) => w.text.startsWith(words[0].text))
+      ),
+  );
+  const generic = ingredientMatches(headings, labels);
+  if (generic.length) return { matches: generic, ingredient: true };
+  return {
+    matches: formCandidates(lines, labels),
+    ingredient: false,
+    formOnly: true,
+  };
 }
