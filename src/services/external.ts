@@ -189,7 +189,7 @@ export async function schemeSearch(term: string) {
     { "X-API-KEY": key(process.env.SERPER_API_KEY?.trim()) },
     { q: "site:myscheme.gov.in/schemes/ health " + term, gl: "in", hl: "en" },
   );
-  return result.organic.flatMap((row) => {
+  const matches = result.organic.flatMap((row) => {
     const item = z
       .object({ title: str.trim().min(1), link: https, snippet: str.nullish() })
       .safeParse(row);
@@ -209,6 +209,21 @@ export async function schemeSearch(term: string) {
     seen.add(slug);
     return [{ title, link }];
   });
+  // Full titles often include a trailing acronym. Other schemes may mention
+  // them in passing, so only use description matches for broader topics.
+  const phrase = terms.join(" ");
+  const exact = matches.filter(
+    ({ title }) =>
+      words(title).join(" ") === phrase ||
+      words(title.replace(/\s*\([A-Z][A-Z0-9-]{1,14}\)$/, "")).join(" ") ===
+        phrase,
+  );
+  if (exact.length) return exact;
+  const named = matches.filter(({ title }) => {
+    const tokens = new Set(words(title));
+    return terms.every((word) => tokens.has(word));
+  });
+  return named.length ? named : matches;
 }
 export async function localListings(ll: string, query: string) {
   const result = await request(

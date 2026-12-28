@@ -189,6 +189,19 @@ test("programme search isolates government pages", async (t) => {
             link: "https://myscheme.gov.in/schemes/day-nrlm",
           },
           { title: "Other", link: "https://example.com/schemes/test" },
+          {
+            title: "Mukhyamantri Rajshri Yojana",
+            snippet: "Janani Suraksha Yojana",
+            link: "https://www.myscheme.gov.in/schemes/mry",
+          },
+          {
+            title: "Janani Suraksha Yojana (JSY)",
+            link: "https://www.myscheme.gov.in/schemes/jsy1",
+          },
+          {
+            title: "State Janani Suraksha Yojana extension",
+            link: "https://www.myscheme.gov.in/schemes/extension",
+          },
         ],
       }),
     );
@@ -196,6 +209,11 @@ test("programme search isolates government pages", async (t) => {
       (await schemeSearch("health")).map((r) => r.title),
       ["Valid"],
     );
+    assert.deepEqual(
+      (await schemeSearch("janani suraksha yojana")).map((r) => r.title),
+      ["Janani Suraksha Yojana (JSY)"],
+    );
+    assert.equal((await schemeSearch("janani suraksha")).length, 2);
     assert.deepEqual(await schemeSearch("wow"), []);
     assert.deepEqual(await schemeSearch("health nonsense"), []);
   } finally {
