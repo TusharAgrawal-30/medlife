@@ -16,9 +16,11 @@ async function names(): Promise<Set<string>> {
 export function ScanPack({
   choose,
   startLive = false,
+  formulationOnly = false,
 }: {
   choose?: (value: string) => void;
   startLive?: boolean;
+  formulationOnly?: boolean;
 }) {
   const { lang } = useLanguage();
   const copy = scannerCopy[lang];
@@ -283,7 +285,7 @@ export function ScanPack({
       </div>
       <small>{copy.guide}</small>
       <div role="status">{note && copy[note]}</div>
-      {match && (
+      {match && !formulationOnly && (
         <article className="tile">
           <h3>{match.row[0]}</h3>
           <p>

@@ -11,16 +11,15 @@ try {
     navigator.geolocation.getCurrentPosition = (_ok, fail) =>
       fail({ code: 1, message: "Denied" });
   });
-  for (const [lang, open, manual, denied, search, near, kdenied, find] of [
+  for (const [lang, open, manual, denied, search, near, kdenied] of [
     [
       "hi",
       "दवा के पैक को स्कैन करें",
       "इसके बजाय नाम लिखें",
       "कैमरा उपलब्ध नहीं है।",
       "दवा खोजें",
-      "आसपास के केंद्र खोजें",
+      "मेरी लोकेशन इस्तेमाल करें",
       "स्थान उपलब्ध नहीं है। इसके बजाय",
-      "केंद्र खोजें",
     ],
     [
       "kn",
@@ -28,9 +27,8 @@ try {
       "ಬದಲಾಗಿ ಹೆಸರನ್ನು ಟೈಪ್ ಮಾಡಿ",
       "ಕ್ಯಾಮೆರಾ ಲಭ್ಯವಿಲ್ಲ.",
       "ಔಷಧ ಹುಡುಕಿ",
-      "ಹತ್ತಿರದ ಕೇಂದ್ರಗಳನ್ನು ಹುಡುಕಿ",
+      "ನನ್ನ ಸ್ಥಳ ಬಳಸಿ",
       "ಸ್ಥಳ ಲಭ್ಯವಿಲ್ಲ. ಬದಲಾಗಿ",
-      "ಕೇಂದ್ರ ಹುಡುಕಿ",
     ],
   ]) {
     await page.goto(base);
@@ -44,16 +42,14 @@ try {
       (label) => document.activeElement?.getAttribute("aria-label") === label,
       search,
     );
-    await page.goto(base + "/schemes?q=jan%20ausadhi");
-    const area = page.locator("#kendras:visible");
+    await page.goto(base + "/availability");
+    const area = page.locator(".nearby:visible");
     await area.getByRole("button", { name: near, exact: true }).click();
     await area.getByRole("status").filter({ hasText: kdenied }).waitFor();
-    await area.getByRole("textbox").fill("517325");
-    await area.getByRole("button", { name: find, exact: true }).click();
-    await area
-      .getByText(/PMBJK00012/)
-      .first()
-      .waitFor({ timeout: 45000 });
+    await page.getByLabel("City or PIN code").fill("517325");
+    await page.locator("form.search button").click();
+    await area.getByRole("button", { name: /Jan Aushadhi/ }).click();
+    await area.locator("article").first().waitFor();
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

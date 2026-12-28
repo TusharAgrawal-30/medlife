@@ -175,7 +175,19 @@ test("programme search isolates government pages", async (t) => {
     t.mock.method(globalThis, "fetch", async () =>
       Response.json({
         organic: [
-          { title: "Valid", link: "https://www.myscheme.gov.in/schemes/test" },
+          {
+            title: "Valid",
+            snippet: "Health coverage",
+            link: "https://www.myscheme.gov.in/schemes/test",
+          },
+          {
+            title: "Health duplicate",
+            link: "https://myscheme.gov.in/schemes/test/?utm=1",
+          },
+          {
+            title: "day-nrlm",
+            link: "https://myscheme.gov.in/schemes/day-nrlm",
+          },
           { title: "Other", link: "https://example.com/schemes/test" },
         ],
       }),
@@ -184,6 +196,8 @@ test("programme search isolates government pages", async (t) => {
       (await schemeSearch("health")).map((r) => r.title),
       ["Valid"],
     );
+    assert.deepEqual(await schemeSearch("wow"), []);
+    assert.deepEqual(await schemeSearch("health nonsense"), []);
   } finally {
     delete process.env.SERPER_API_KEY;
   }
@@ -419,4 +433,34 @@ test("pack recognition separates brand strength from unrelated pack numbers", ()
     "Dolo",
   ])
     assert.deepEqual(read(text, true), []);
+});
+
+import { groupFormulations } from "../src/services/products";
+test("formulations merge brands but preserve strengths, release types and forms", () => {
+  const items = groupFormulations([
+    ["First 500mg Tablet", "Ingredient (500mg)", "Company A"],
+    ["Second Tablet", "Ingredient (500 mg)", "Company B"],
+    ["Third 250mg Tablet", "Ingredient (250mg)", "Company A"],
+    ["Fourth 500mg Capsule", "Ingredient (500mg)", "Company A"],
+    ["Fifth SR 500mg Tablet", "Ingredient (500mg)", "Company A"],
+    ["Sixth 500mg Tablet", "Ingredient (500mg) + Other (10mg)", "Company A"],
+  ]);
+  assert.equal(items.length, 5);
+  assert.deepEqual(
+    items
+      .filter((i) => i.composition === "Ingredient (500mg)")
+      .map((i) => i.form),
+    ["Capsule", "Tablet", "Tablet SR"],
+  );
+  assert.doesNotMatch(JSON.stringify(items), /Company|First|Second/);
+});
+
+import { matchesMedicine } from "../src/services/products";
+test("search respects medicine name and strength boundaries", () => {
+  assert.ok(matchesMedicine("WOW 50mg Tablet", "wow"));
+  assert.ok(!matchesMedicine("Wowcold Oral Drops", "wow"));
+  assert.ok(matchesMedicine("Dolo 650 Tablet", "dolo650"));
+  assert.ok(!matchesMedicine("Dolo 650 Tablet", "dolo65"));
+  assert.ok(!matchesMedicine("Example (2.5mg)", "example2"));
+  assert.ok(matchesMedicine("Cetirizine (10mg)", "cetirizine"));
 });

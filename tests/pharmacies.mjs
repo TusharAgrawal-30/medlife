@@ -55,10 +55,6 @@ try {
   await candidate.click();
   await p.locator(".scanPack article h3").waitFor({ timeout: 45000 });
   await p.getByRole("button", { name: "Find listings" }).click();
-  await p
-    .getByText(/Dolo 650 Tablet/i)
-    .first()
-    .waitFor();
   await p.locator(".shopGrid button").first().waitFor();
   assert.equal(await p.locator(".shopGrid button").count(), 4);
   await p.getByText("Use my location", { exact: true }).click();

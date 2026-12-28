@@ -10,7 +10,30 @@ export default async function Page({
 }: PageProps<"/[...path]">) {
   const { path } = await params,
     [p, id] = path,
-    { q, code, expired } = await searchParams;
+    paramsMap = await searchParams,
+    { q, code, expired } = paramsMap;
+  const schemeParams = new URLSearchParams();
+  if (p === "schemes") {
+    for (const key of [
+      "q",
+      "category",
+      "region",
+      "authority",
+      "sort",
+      "page",
+    ]) {
+      const value = paramsMap[key];
+      if (
+        typeof value === "string" &&
+        value &&
+        value.length <= 120 &&
+        (key !== "page" ||
+          (/^[1-9]\d{0,4}$/.test(value) && Number(value) <= 30000)) &&
+        (key !== "sort" || ["asc", "desc"].includes(value))
+      )
+        schemeParams.set(key, value);
+    }
+  }
   if (p === "reset" && !id && typeof code === "string" && code)
     redirect("/auth/exchange?recovery=1&code=" + encodeURIComponent(code));
   if (path.length > 2) notFound();
@@ -30,10 +53,14 @@ export default async function Page({
           ? "medicines"
           : p;
     return id ? (
-      <Detail path={type + "/" + encodeURIComponent(id)} />
+      <Detail
+        schemeParams={schemeParams.toString()}
+        path={type + "/" + encodeURIComponent(id)}
+      />
     ) : (
       <Directory
-        key={p + q}
+        key={p + q + schemeParams.toString()}
+        schemeParams={schemeParams.toString()}
         type={type}
         alternatives={p === "alternatives"}
         initial={typeof q === "string" ? q : ""}

@@ -8,17 +8,10 @@ try {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(base + "/availability");
-  await p.locator(".stockDemo summary").click();
-  await p.locator(".stockDemo button").first().click();
-  await p
-    .getByText(/11 packs/)
-    .first()
-    .waitFor();
-  await p.getByText("Reset demo").click();
-  await p
-    .getByText(/12 packs/)
-    .first()
-    .waitFor();
+  await p.getByLabel("Medicine name", { exact: true }).fill("zzzzunknown");
+  await p.getByText("Find listings").click();
+  await p.getByText(/No matching medicine found/).waitFor();
+  assert.equal(await p.locator(".shopGrid,.stockDemo,#kendras").count(), 0);
   await p.goto(base + "/register");
   await p.locator("input[name=email]").fill("fixture@example.org");
   await p.locator("input[name=password]").fill("sample-pass-1");
@@ -54,7 +47,7 @@ try {
   const { count } = await read("india/compare");
   assert.ok(count > 500);
   console.log(
-    "Demo stock, mismatched passwords, simulated translation, reviewed pair, scheme search passed. Comparison count",
+    "Unknown medicine, mismatched passwords, simulated translation, reviewed pair, scheme search passed. Comparison count",
     count,
   );
   assert.deepEqual(errors, []);

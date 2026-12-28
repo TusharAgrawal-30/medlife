@@ -129,23 +129,26 @@ export function ProgrammeSearch({ query }: { query: string }) {
           placeholder="e.g. Karnataka hospital cover"
           value={term}
           maxLength={120}
-          onChange={(e) => change(e.target.value)}
+          onChange={(e) => {
+            change(e.target.value);
+            search("");
+          }}
         />
         <button disabled={!term.trim()}>Search myScheme</button>
       </form>
-      {result.status}
+      {result.data?.length === 0 ? (
+        <p role="status">
+          No matching myScheme programmes found for “{submitted}”. Try another
+          state or benefit.
+        </p>
+      ) : (
+        result.status
+      )}
       {result.data?.map((x) => (
         <a key={x.link} target="_blank" rel="noreferrer" href={x.link}>
           {x.title} ↗
         </a>
       ))}
-      <a
-        href="https://www.myscheme.gov.in/search/category/Health%20%26%20Wellness"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Browse the official Health &amp; Wellness directory ↗
-      </a>
     </section>
   );
 }

@@ -19,9 +19,33 @@ assert.ok(
   ),
 );
 assert.ok((await search("Azithral")).count > 0);
+for (const query of ["Paracetamol 500 mg", "wow", "zzzzunknown"]) {
+  const response = await fetch(
+    base + "/api/india/formulations?q=" + encodeURIComponent(query),
+  );
+  assert.ok(response.ok);
+  const { data } = await response.json();
+  if (query === "Paracetamol 500 mg") {
+    assert.ok(data.items.length);
+    assert.ok(
+      data.items.every((row) =>
+        /^Paracetamol \(500mg\)$/i.test(row.composition),
+      ),
+    );
+  } else assert.equal(data.count, query === "wow" ? 1 : 0);
+}
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  await page.goto(base + "/medicines?q=Dolo%20650");
+  const cards = page.locator(".directoryCards article");
+  await cards.first().waitFor();
+  assert.equal(await cards.count(), 1);
+  assert.match(await cards.first().innerText(), /Paracetamol \(650 mg\)/);
+  assert.doesNotMatch(
+    await cards.first().innerText(),
+    /Dolo|Micro Labs|Compare generic alternatives/i,
+  );
   for (const path of [
     "/alternatives?q=citrizine",
     "/medicines?q=Cetzine",
@@ -34,7 +58,7 @@ try {
           ? /Compare \d+ other brand/
           : path === "/schemes"
             ? /Janani Suraksha Yojana/
-            : /Indian medicines\s*·/,
+            : /Formulations\s*·/,
       )
       .first()
       .waitFor({ timeout: 10000 });

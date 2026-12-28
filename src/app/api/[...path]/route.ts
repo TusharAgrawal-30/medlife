@@ -1,7 +1,7 @@
 import { places } from "@/services/nearby";
 import { trustedOrigin } from "@/services/requestOrigin";
 import { storeMatches, stores } from "@/services/shop";
-import { products, comparisons, scanLabels } from "@/services/products";
+import { products, comparisons, scanLabels, formulations } from "@/services/products";
 import { nearName } from "@/services/match";
 import { cachedLabel } from "@/services/cache";
 import { NextRequest } from "next/server";
@@ -109,6 +109,7 @@ async function dispatch(req: NextRequest) {
     return storeMatches(domain, q, more);
   }
   if (path === "availability" && get && q) return listings(q);
+  if (path === "india/formulations" && get) return formulations(q, page, sort);
   if (path === "india/labels" && get) return scanLabels();
   if (path === "india/compare" && get)
     return comparisons(
@@ -390,7 +391,7 @@ async function dispatch(req: NextRequest) {
     });
   const schemeAlias =
     type === "schemes" &&
-    /^(?:janau?sh?adhi|janaushadi|pmbjp|जनऔषधि|ಜನಔಷಧಿ)/i.test(
+    /^(?:janau?sh?adhi|janaushadi|pmbjp|जनऔषधि|ಜನಔಷಧಿ)$/i.test(
       q.replace(/[\s-]/g, ""),
     );
   const direct = await lookup(schemeAlias ? [q, "PMBJP"] : [q]);

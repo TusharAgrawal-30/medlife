@@ -8,7 +8,10 @@ try {
   const card = page
     .locator("article")
     .filter({
-      has: page.getByRole("link", { name: "Allegra 120", exact: true }),
+      has: page.getByRole("heading", {
+        name: "Fexofenadine (120 mg)",
+        exact: true,
+      }),
     })
     .first();
   await card.getByText("View details", { exact: false }).click();
@@ -51,7 +54,45 @@ try {
     .first()
     .click();
   assert.ok(await page.evaluate(() => window.spoken?.length > 5));
-  console.log("Speech fallback passed with simulated empty voice list");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: "Previous", exact: true }).waitFor();
+  const secondPage = page.locator('.directoryCards a[href*="page=2"]').first();
+  const title = await secondPage.innerText();
+  await secondPage.click();
+  await page.getByRole("link", { name: /Back to schemes/ }).click();
+  await secondPage.waitFor();
+  assert.equal(await secondPage.innerText(), title);
+  await page.locator(".filters summary").click();
+  await page.getByLabel("Sort", { exact: true }).selectOption("desc");
+  await page.getByLabel("Scheme name").fill("mental");
+  await page.locator("form.search button").click();
+  await page.locator('a[href^="/schemes/in-telemanas?"]').click();
+  await page.getByRole("link", { name: /Back to schemes/ }).click();
+  await page.locator('a[href^="/schemes/in-telemanas?"]').waitFor();
+  assert.equal(await page.getByLabel("Scheme name").inputValue(), "mental");
+  assert.equal(
+    await page.getByLabel("Sort", { exact: true }).inputValue(),
+    "desc",
+  );
+  assert.equal(await page.locator('a[href*="myscheme.gov.in"]').count(), 1);
+  await page.route("**/api/india/programmes**", (r) =>
+    r.fulfill({ json: { data: [] } }),
+  );
+  await page.getByLabel("Government programme topic").fill("wow");
+  await page.getByText("Search myScheme", { exact: true }).click();
+  await page.getByText(/No matching myScheme programmes/).waitFor();
+  for (const [section, message] of [
+    ["schemes", /No matches found/],
+    ["medicines", /No formulations found/],
+    ["alternatives", /No matching tablet comparison/],
+  ]) {
+    await page.goto(base + "/" + section + "?q=zzzzunknown");
+    await page.getByText(message).waitFor();
+    assert.equal(await page.locator("article").count(), 0);
+  }
+  console.log(
+    "Speech, scheme search restoration, single directory link and empty results passed",
+  );
 } finally {
   await browser.close();
 }

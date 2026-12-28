@@ -1,7 +1,7 @@
 "use client";
 import { PharmacyLinks } from "./PharmacyLinks";
 import { Translate, ProgrammeSearch } from "./Access";
-import { Kendras } from "./Kendras";
+
 import { useState } from "react";
 import { Guide, Steps, SearchIcon } from "./Guide";
 import Link from "next/link";
@@ -9,7 +9,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { api, run, useData, Item } from "./api";
 import { Nearby } from "./Nearby";
 import { ScanPack } from "./ScanPack";
-import type { rx } from "@/services/external";
+import type { formulations } from "@/services/products";
 function Listen({ text, lang }: { text: string; lang: string }) {
   const [msg, set] = useState("");
   return (
@@ -48,7 +48,9 @@ function Card({
   full,
   saved,
   reference,
+  search = "",
 }: {
+  search?: string;
   item: Item;
   reference?: Item;
   full?: boolean;
@@ -65,15 +67,17 @@ function Card({
       <small>
         {item.category} · {item.region || item.authority || kind}
       </small>
-      <h3>
-        <Link href={"/" + kind + "/" + id}>{tr?.name ?? name}</Link>
-      </h3>
+      {reference?.id !== id && (
+        <h3>
+          <Link href={"/" + kind + "/" + id + search}>{tr?.name ?? name}</Link>
+        </h3>
+      )}
       <p>
         {[item.generic, d.strength, d.form, item.manufacturer]
           .filter(Boolean)
           .join(" · ")}
       </p>
-      <p>{v.summary}</p>
+      {(!full || !v.benefits?.includes(v.summary)) && <p>{v.summary}</p>}
       {full && kind === "schemes" && (
         <Translate
           text={[d.summary, ...d.eligibility, ...d.benefits, d.instructions]
@@ -163,9 +167,6 @@ function Card({
         </>
       )}
       <div className="row">
-        {(!full || reference?.id !== id) && (
-          <Link href={"/" + kind + "/" + id}>View details →</Link>
-        )}
         <small>Verified {date(item.verifiedAt)}</small>
       </div>
       {kind !== "pharmacies" && (
@@ -210,14 +211,19 @@ export function Results({
   path,
   compare,
   featured,
+  initialPage = 1,
   saved,
 }: {
   path: string;
   compare?: boolean;
   featured?: boolean;
+  initialPage?: number;
   saved?: boolean;
 }) {
-  const [page, set] = useState(1);
+  const [page, set] = useState(initialPage);
+  const search = path.startsWith("schemes?")
+    ? path.slice("schemes".length) + "&page=" + page
+    : "";
   const { data, status } = useData<Item[]>(
     path + (path.includes("?") ? "&" : "?") + "page=" + page,
   );
@@ -239,7 +245,7 @@ export function Results({
           {saved
             ? "Nothing saved here yet."
             : path.includes("q=") && !path.includes("q=&")
-              ? "No reviewed matches. Check spelling or try a broader search."
+              ? "No matches found. Check the spelling or try a broader search."
               : "No reviewed records are published here yet."}
         </p>
       ) : (
@@ -262,7 +268,7 @@ export function Results({
               </span>
             </Link>
           ) : (
-            <Card item={item} key={item.id} saved={saved} />
+            <Card search={search} item={item} key={item.id} saved={saved} />
           ),
         )}
       </div>
@@ -353,8 +359,15 @@ function Reference({ url }: { url: string }) {
     </section>
   );
 }
-export function Detail({ path }: { path: string }) {
+export function Detail({
+  path,
+  schemeParams,
+}: {
+  path: string;
+  schemeParams: string;
+}) {
   const { data, status } = useData<Item>(path);
+  const { lang } = useLanguage();
   const meds = data?.kind === "medicines";
   const alternatives = useData<Item[]>(meds ? path + "/alternatives" : "");
   const label = useData<Record<string, string[]>>(
@@ -362,11 +375,29 @@ export function Detail({ path }: { path: string }) {
   );
   return (
     <>
+      {path.startsWith("schemes/") && (
+        <Link
+          className="backResults"
+          href={schemeParams ? "/schemes?" + schemeParams : "/schemes"}
+        >
+          ←{" "}
+          {
+            {
+              en: "Back to schemes",
+              hi: "योजनाओं पर वापस जाएँ",
+              kn: "ಯೋಜನೆಗಳಿಗೆ ಹಿಂತಿರುಗಿ",
+            }[lang]
+          }
+        </Link>
+      )}
       {status}
       {data && (
         <>
-          <h1>{data.name}</h1>
-          {data.id === "in-pmbjp" && <Kendras />}
+          <h1>
+            {lang === "en"
+              ? data.name
+              : (data.details.translations?.[lang]?.name ?? data.name)}
+          </h1>
           {meds && <MedicineInfo item={data} />}
           <Card item={data} reference={data} full />
           {meds && (
@@ -420,7 +451,9 @@ export function Detail({ path }: { path: string }) {
               />
             </section>
           )}
-          <Reference url={data.source.url} />
+          {data.details.application !== data.source.url && (
+            <Reference url={data.source.url} />
+          )}
         </>
       )}
     </>
@@ -430,7 +463,9 @@ export function Directory({
   alternatives,
   type,
   initial,
+  schemeParams,
 }: {
+  schemeParams: string;
   type: string;
   initial: string;
   alternatives: boolean;
@@ -441,23 +476,28 @@ export function Directory({
         home: { searchNow: useSearchLabel },
       },
     } = useLanguage(),
-    [filters, set] = useState<Record<string, string>>({ q: initial });
+    params = new URLSearchParams(schemeParams),
+    [filters, update] = useState<Record<string, string>>(() => {
+      const values = Object.fromEntries(params);
+      delete values.page;
+      return { q: initial, ...values };
+    });
+  const [initialPage, resetPage] = useState(Number(params.get("page") || 1));
+  function set(next: Record<string, string>) {
+    resetPage(1);
+    update(next);
+  }
   const { lang } = useLanguage();
   const [term, change] = useState(initial);
   const { q } = filters,
     med = type === "medicines",
     scheme = type === "schemes";
   const categories = useData<{ category: string }[]>(
-    (med && !alternatives) || scheme ? type + "/categories" : "",
-  );
-  const concepts = useData<Awaited<ReturnType<typeof rx>>>(
-    med && !alternatives && q.length > 2
-      ? "medicines/rx?q=" + encodeURIComponent(q)
-      : "",
+    scheme ? type + "/categories" : "",
   );
   const path = type + "?" + new URLSearchParams(filters);
   const suggestions = useData<Item[]>(
-    med && term.trim().length > 1
+    alternatives && term.trim().length > 1
       ? type + "?q=" + encodeURIComponent(term.trim())
       : "",
   );
@@ -489,7 +529,7 @@ export function Directory({
                 kn: "ಬ್ರ್ಯಾಂಡ್ ಅಥವಾ ಘಟಕವನ್ನು ಹುಡುಕಿ. ಪ್ಯಾಕ್ ಮೇಲಿನ ಹೆಸರು ಮತ್ತು ಪ್ರಮಾಣ ಪರಿಶೀಲಿಸಿ.",
               }[lang]
             : med
-              ? "Look up a brand or active ingredient to check its formulation and source."
+              ? "Enter a medicine name or ingredient to see its composition, strength and dosage form."
               : scheme
                 ? "Explore benefits, eligibility and official application links."
                 : "Find a pharmacy by city or PIN code and check contact details."
@@ -544,29 +584,18 @@ export function Directory({
             ))}
           </datalist>
         </form>
-        {med && !alternatives && (
-          <p className="hint">
-            Searches of 3+ characters also check NIH RxNorm (US).
-          </p>
-        )}
       </Guide>
       {med && (
         <ScanPack
+          formulationOnly={!alternatives}
           choose={(value) => {
             change(value);
-            if(q) set({ q: "" });
+            if (!alternatives) set({ q: value });
+            else if (q) set({ q: "" });
           }}
         />
       )}
       {!med && !scheme && <Nearby q={q} />}
-      {!med && <Kendras key={"kendras:" + q} initial={scheme ? "" : q} />}
-      {med && !alternatives && (
-        <p>
-          <Link href="/schemes/in-pmbjp#kendras">
-            Find a Jan Aushadhi Kendra →
-          </Link>
-        </p>
-      )}
       {!!categories.data?.length && (
         <details className="filters">
           <summary>Filters and sorting</summary>
@@ -577,13 +606,6 @@ export function Directory({
                 <option key={c.category}>{c.category}</option>
               ))}
             </select>
-            {med && (
-              <input
-                aria-label="Manufacturer"
-                placeholder="Manufacturer"
-                {...field("manufacturer")}
-              />
-            )}
             {scheme && (
               <>
                 <input
@@ -606,201 +628,128 @@ export function Directory({
           </div>
         </details>
       )}
-      {!alternatives && (med || scheme) && (q || !!categories.data?.length) && (
+      {scheme && (
         <section aria-live="polite">
-          <h2>
-            {q
-              ? "Results for “" + q + "”"
-              : scheme
-                ? n.schemes
-                : med
-                  ? n.medicines
-                  : "Reviewed listings"}
-          </h2>
-          <Results key={path} path={path} compare={alternatives} />
+          <h2>{q ? "Results for “" + q + "”" : n.schemes}</h2>
+          <Results
+            key={path + ":" + initialPage}
+            path={path}
+            initialPage={initialPage}
+          />
         </section>
       )}
       {alternatives && q && <ComparisonResults key={q} q={q} />}
-      {med &&
-        !alternatives &&
-        (!q || q.trim().length >= 2) &&
-        !filters.category && (
-          <Products
-            key={path}
-            path={"india/compare?" + new URLSearchParams(filters)}
-          />
-        )}
+      {med && !alternatives && <Formulations key={q} q={q} />}
       {alternatives && !q && <Steps />}
-      {med && !alternatives && !q && (
-        <section className="resources">
-          <h2>Medicine references</h2>
-          <Link href="/alternatives">Compare generic alternatives →</Link>
-          <a href="https://www.nhs.uk/medicines/">NHS Medicines A to Z ↗</a>
-          <a href="https://dailymed.nlm.nih.gov/">DailyMed drug labels ↗</a>
-        </section>
-      )}
       {scheme && <ProgrammeSearch key={"programmes:" + q} query={q} />}
       {scheme && (
         <section className="resources">
           <h2>Government portals</h2>
-          <a href="https://www.myscheme.gov.in/">
-            Explore benefits on myScheme ↗
+          <a href="https://www.myscheme.gov.in/search/category/Health%20%26%20Wellness">
+            myScheme Health &amp; Wellness directory ↗
           </a>
           <a href="https://beneficiary.nha.gov.in/">
             Ayushman Bharat beneficiary portal ↗
           </a>
         </section>
       )}
-      {med && !alternatives && q.length > 2 && (
-        <article>
-          <h2>NIH RxNorm · US concepts</h2>
-          <p>Related search results only. Indian brands may be missing.</p>
-          {concepts.data?.length === 0 ? (
-            <p>No related US concepts found.</p>
-          ) : (
-            concepts.status
-          )}
-          <a
-            href={
-              "https://dailymed.nlm.nih.gov/dailymed/search.cfm?query=" +
-              encodeURIComponent(q)
-            }
-          >
-            Search DailyMed for US labels ↗
-          </a>
-          {concepts.data
-            ?.filter((c) => c.name.toLowerCase().includes(q.toLowerCase()))
-            .map((c) => (
-              <p key={c.rxcui}>
-                {c.name} · {c.type} · RxCUI {c.rxcui}
-              </p>
-            ))}
-        </article>
-      )}
     </>
   );
 }
 
-export function Products({ path }: { path: string }) {
-  const [checked, setChecked] = useState(
-    !new URLSearchParams(path.split("?")[1]).get("q"),
-  );
-
+function Formulations({ q }: { q: string }) {
   const [page, setPage] = useState(1);
-  const { data, status } = useData<{
-    count: number;
-    items: {
-      row: [string, string, string];
-      rx?: string;
-      other: [string, string, string][];
-    }[];
-  }>(path + "&checked=" + Number(checked) + "&page=" + page);
+  const [sort, setSort] = useState("asc");
   const { lang } = useLanguage();
-  const [title, note] =
-    lang === "hi"
-      ? [
-          "भारतीय दवाएँ",
-          "सामग्री की सूची अधूरी हो सकती है। दवा बदलने से पहले फार्मासिस्ट से पूछें।",
-        ]
-      : lang === "kn"
-        ? [
-            "ಭಾರತೀಯ ಔಷಧಿಗಳು",
-            "ಘಟಕಗಳ ಪಟ್ಟಿ ಅಪೂರ್ಣವಾಗಿರಬಹುದು. ಔಷಧಿ ಬದಲಿಸುವ ಮೊದಲು ಔಷಧ ತಜ್ಞರನ್ನು ಕೇಳಿ.",
-          ]
-        : [
-            "Indian medicines",
-            "Unreviewed directory. Ingredient lists may be incomplete. Confirm ingredients with a pharmacist before switching medicines.",
-          ];
+  const { data, status } = useData<Awaited<ReturnType<typeof formulations>>>(
+    "india/formulations?" +
+      new URLSearchParams({ q, page: String(page), sort }),
+  );
+  const reviewed = useData<Item[]>(
+    q.length >= 2 ? "medicines?q=" + encodeURIComponent(q) : "",
+  );
+  if (data?.count === 0)
+    return (
+      <p role="status">
+        No formulations found for “{q}”. Check the spelling or try the active
+        ingredient.
+      </p>
+    );
+  const normalize = (s: string) => s.toLowerCase().replace(/[ ()]/g, "");
   return (
     <section aria-live="polite">
-      <h2>
-        {title}
-        {data && " · " + data.count.toLocaleString("en-IN")}
-      </h2>
-      <p>
-        <button
-          type="button"
-          aria-pressed={checked}
-          onClick={() => {
+      <div className="row">
+        <h2>
+          {{ en: "Formulations", hi: "दवा की संरचना", kn: "ಔಷಧದ ಸಂಯೋಜನೆ" }[lang]}
+          {data && " · " + data.count.toLocaleString("en-IN")}
+        </h2>
+        <select
+          aria-label="Sort formulations"
+          value={sort}
+          onChange={(e) => {
+            setSort(e.target.value);
             setPage(1);
-            setChecked(!checked);
           }}
         >
-          {checked ? "Browse all products" : "Show API-checked tablets"}
-        </button>
-      </p>
+          <option value="asc">A–Z</option>
+          <option value="desc">Z–A</option>
+        </select>
+      </div>
       <p>
-        {checked
-          ? "Automated review matches the listed ingredient, strength and oral tablet form against NIH RxTerms. A pharmacist should confirm the pack and any alternative."
-          : note}{" "}
+        {!q &&
+          "These tablets match NIH RxTerms records by ingredient, strength and tablet form. Search to include other forms. "}
+        Check all ingredients and strengths against the pack.{" "}
         <a
-          target="_blank"
-          rel="noopener noreferrer"
           href="https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products"
+          target="_blank"
+          rel="noreferrer"
         >
-          Kaggle · rishgeeky ↗
+          Directory source ↗
         </a>
       </p>
-      {data?.count === 0 && (
-        <p>No matches. Try just the brand and strength from the pack.</p>
-      )}
       {!data ? (
         status
       ) : (
         <>
           <div className="gridset directoryCards">
-            {data.items.map(
-              ({ row: [name, ingredients, maker], other, rx }, i) => (
-                <article className="tile" key={name + i}>
-                  <h3>{name}</h3>
-                  <p>{ingredients}</p>
-                  <small>{maker}</small>
+            {data.items.map(({ composition, form, rx }) => {
+              const detail = reviewed.data?.find(
+                (m) =>
+                  m.name.toLowerCase().startsWith(q.toLowerCase()) &&
+                  normalize(m.generic + " " + m.details.strength) ===
+                    normalize(composition) &&
+                  normalize(m.details.form ?? "") === normalize(form),
+              );
+              return (
+                <article className="tile" key={composition + "|" + form}>
+                  <h3>
+                    {composition.replace(/(\d)(mg|mcg|ml|g)\b/gi, "$1 $2")}
+                  </h3>
+                  <p>{form}</p>
                   {rx && (
-                    <p>
-                      <a
-                        href={
-                          "https://mor.nlm.nih.gov/RxNav/search?searchBy=RXCUI&searchTerm=" +
-                          rx
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        RxNorm formulation · {rx} ↗
-                      </a>
-                    </p>
+                    <a
+                      href={
+                        "https://mor.nlm.nih.gov/RxNav/search?searchBy=RXCUI&searchTerm=" +
+                        rx
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      RxNorm formulation · {rx} ↗
+                    </a>
+                  )}
+                  {detail && (
+                    <Link href={"/medicines/" + detail.id}>View details →</Link>
                   )}
                   <details>
                     <summary>Find at Indian pharmacies</summary>
-                    <PharmacyLinks name={name} />
-                  </details>
-                  <details open={data.items.length === 1}>
-                    <summary>Compare generic alternatives</summary>
-                    {other.length ? (
-                      <>
-                        <p>
-                          Other tablets with the same listed ingredient and
-                          strength. Equivalence has not been verified. Ask a
-                          pharmacist before switching.
-                        </p>
-                        <ul>
-                          {other.map(([brand, composition, company]) => (
-                            <li key={brand}>
-                              <strong>{brand}</strong> · {composition} ·{" "}
-                              {company}
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    ) : (
-                      <p>
-                        No reliable comparison in this directory for this form
-                        and strength.
-                      </p>
-                    )}
+                    <PharmacyLinks
+                      name={composition.replace(/[()]/g, "") + " " + form}
+                    />
                   </details>
                 </article>
-              ),
-            )}
+              );
+            })}
           </div>
           {data.count > 12 && (
             <div>

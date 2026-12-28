@@ -174,6 +174,14 @@ export function pharmacyLinks(results: unknown[]) {
   });
 }
 export async function schemeSearch(term: string) {
+  const words = (text: string) =>
+    text
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const terms = words(term);
+  if (!terms.length) return [];
+  const seen = new Set<string>();
   const result = await request(
     "myScheme discovery",
     "https://google.serper.dev/search",
@@ -182,15 +190,24 @@ export async function schemeSearch(term: string) {
     { q: "site:myscheme.gov.in/schemes/ health " + term, gl: "in", hl: "en" },
   );
   return result.organic.flatMap((row) => {
-    const item = z.object({ title: str, link: https }).safeParse(row);
+    const item = z
+      .object({ title: str.trim().min(1), link: https, snippet: str.nullish() })
+      .safeParse(row);
     if (!item.success) return [];
-    const url = new URL(item.data.link);
-    return ["www.myscheme.gov.in", "myscheme.gov.in"].includes(url.host) &&
-      url.pathname.startsWith("/schemes/") &&
-      !url.username &&
-      !url.password
-      ? [item.data]
-      : [];
+    const { title, link, snippet } = item.data;
+    const url = new URL(link);
+    if (
+      !["www.myscheme.gov.in", "myscheme.gov.in"].includes(url.host) ||
+      !/^\/schemes\/[^/]+\/?$/.test(url.pathname) ||
+      url.username ||
+      url.password
+    )
+      return [];
+    const slug = url.pathname.split("/")[2];
+    const tokens = new Set(words([title, slug, snippet].join(" ")));
+    if (!terms.every((word) => tokens.has(word)) || seen.has(slug)) return [];
+    seen.add(slug);
+    return [{ title, link }];
   });
 }
 export async function localListings(ll: string, query: string) {

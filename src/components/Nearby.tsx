@@ -1,16 +1,28 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
+import { useLanguage } from "@/context/LanguageContext";
 import { PharmacyLinks } from "./PharmacyLinks";
-import Link from "next/link";
+
 import type { places } from "@/services/nearby";
 
 import { api, useData } from "./api";
-import { DemoStock } from "./DemoStock";
+
 import { PharmacyResults } from "./PharmacyResults";
 import { ScanPack } from "./ScanPack";
 type Shops = Awaited<ReturnType<typeof places>>;
 
 export function Nearby({ q }: { q: string }) {
+  const { lang } = useLanguage();
+  const locateLabel = {
+    en: "Use my location",
+    hi: "मेरी लोकेशन इस्तेमाल करें",
+    kn: "ನನ್ನ ಸ್ಥಳ ಬಳಸಿ",
+  }[lang];
+  const locationError = {
+    en: "Location unavailable. Search by city or PIN above.",
+    hi: "स्थान उपलब्ध नहीं है। इसके बजाय शहर या पिन कोड खोजें।",
+    kn: "ಸ್ಥಳ ಲಭ್ಯವಿಲ್ಲ. ಬದಲಾಗಿ ನಗರ ಅಥವಾ ಪಿನ್ ಕೋಡ್ ಹುಡುಕಿ.",
+  }[lang];
   const [gps, setGps] = useState<{
     origin?: [number, number];
     area: string;
@@ -73,8 +85,7 @@ export function Nearby({ q }: { q: string }) {
     ) => {
       if (id === seq.current) setGps({ area: q, shops, info, origin });
     };
-    const denied = () =>
-      update("Location unavailable. Search by city or PIN above.");
+    const denied = () => update(locationError);
     if (!navigator.geolocation) return denied();
     update("Locating…");
     navigator.geolocation.getCurrentPosition(
@@ -127,7 +138,7 @@ export function Nearby({ q }: { q: string }) {
         </small>
       </p>
       <div className="row">
-        <button onClick={locate}>Use my location</button>
+        <button onClick={locate}>{locateLabel}</button>
       </div>
       <p role="status">{result?.info}</p>
       {!!result?.shops.length && (
@@ -177,38 +188,17 @@ export function Nearby({ q }: { q: string }) {
           Only submit the medicine name. Serper searches Indian pharmacy
           websites. Call the shop to confirm local stock.
         </small>
-        {medicine && (
-          <p>
-            Ask the pharmacy whether it has <strong>{medicine}</strong> in the
-            exact strength and form on your pack.
-          </p>
-        )}
       </section>
-      <DemoStock key={medicine} query={medicine} />
-      {medicine && (
-        <section>
-          <h3>Indian medicine matches</h3>
-          {directory.status}
-          {directory.data?.items.slice(0, 3).map(([name, , maker], i) => (
-            <p key={i}>
-              <strong>{name}</strong> · {maker}
+      {medicine &&
+        (directory.status ??
+          (directory.data?.count ? (
+            <PharmacyLinks key={medicine} name={medicine} />
+          ) : (
+            <p role="status">
+              No matching medicine found for “{medicine}”. Check the name and
+              strength.
             </p>
-          ))}
-          {directory.data?.count === 0 && (
-            <p>No directory match. Try the brand name alone.</p>
-          )}
-          <small>Unreviewed directory. Check the pack with a pharmacist.</small>
-
-          {medicine && (
-            <p>
-              <Link href={"/medicines?q=" + encodeURIComponent(medicine)}>
-                Find {medicine} in the Indian medicine directory →
-              </Link>
-            </p>
-          )}
-          <PharmacyLinks key={medicine} name={medicine} />
-        </section>
-      )}
+          )))}
     </section>
   );
 }
