@@ -253,3 +253,41 @@ test("keyless pharmacy search handles PIN, city aliases, GPS, and unknown areas"
   assert.deepEqual(await places("constructor"), []);
   assert.deepEqual(await places("", { latitude: 0, longitude: 0 }), []);
 });
+
+test("driving route converts GeoJSON axes and rejects missing routes", async () => {
+  const { parseRoute, formatTime, formatDistance } =
+    await import("../src/components/drivingRoute");
+  assert.equal(formatTime(61), "2 min");
+  assert.equal(formatDistance(1580), "1.6 km");
+  assert.throws(() => parseRoute({ code: "NoRoute" }));
+  const trip = parseRoute({
+    code: "Ok",
+    routes: [
+      {
+        distance: 860,
+        duration: 105,
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [77.59, 12.97],
+            [77.6, 12.98],
+          ],
+        },
+        legs: [
+          {
+            steps: [
+              {
+                name: "Main Road",
+                distance: 860,
+                maneuver: { type: "depart" },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(trip.path[0], [12.97, 77.59]);
+  assert.equal(trip.distance, "860 m");
+  assert.equal(trip.time, "2 min");
+});

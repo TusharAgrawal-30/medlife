@@ -134,8 +134,8 @@ export function Nearby({ q }: { q: string }) {
       <p>
         Find pharmacies within 5 km of your location or an approximate city or
         PIN centre. OpenStreetMap loads the visible map area. Choosing
-        directions shares your starting point and destination with OpenStreetMap
-        and its routing service.
+        directions shares your starting point and destination with the FOSSGIS
+        routing service.
       </p>
       <p>
         <small>

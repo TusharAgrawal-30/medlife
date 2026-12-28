@@ -75,10 +75,35 @@
   margin-right: 6px;
   vertical-align: middle;
 }
-.mapChoice .routeLink {
-  background: var(--brand);
-  color: var(--paper);
-  padding: 12px 18px;
-  border-radius: 10px;
-  font-weight: bold;
+
+.routeSummary {
+  flex: 1 0 100%;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding: 12px 0 3px;
+}
+.routeSummary strong,
+.routeSummary small {
+  display: block;
+}
+.routeSummary strong {
+  font-size: 1.25rem;
+  color: var(--brand);
+}
+.routeSummary summary {
+  cursor: pointer;
+  margin-top: 12px;
+  font-weight: 700;
+}
+.routeSummary ol {
+  padding-left: 1.5rem;
+  list-style: decimal;
+}
+.routeSummary li {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.routeSummary b {
+  white-space: nowrap;
+  color: var(--brand);
 }

@@ -6,65 +6,8 @@ import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "./pharmacy-map.css";
 type Shops = Awaited<ReturnType<typeof places>>;
-type Point = [number, number];
-type Props = { shop: Shops[number]; origin?: Point };
+import { drivingRoute, type Route, type Point } from "./drivingRoute";
 
-function route([lat, lon]: Point, shop: Props["shop"]) {
-  const url = new URL("https://www.openstreetmap.org/directions");
-  url.searchParams.set("engine", "fossgis_osrm_car");
-  url.searchParams.set(
-    "route",
-    lat.toFixed(5) + "," + lon.toFixed(5) + ";" + shop.lat + "," + shop.lon,
-  );
-  return url.href;
-}
-function Directions({ shop, origin }: Props) {
-  const [status, setStatus] = useState("");
-  const active = useRef(true);
-  useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-    };
-  }, []);
-  if (origin)
-    return (
-      <a
-        className="routeLink"
-        href={route(origin, shop)}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Directions ↗
-      </a>
-    );
-  function locate() {
-    const denied = () =>
-      setStatus(
-        "Allow location access or open the map to enter a start point.",
-      );
-    if (!navigator.geolocation) return denied();
-    setStatus("Locating…");
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (active.current)
-          window.location.assign(
-            route([coords.latitude, coords.longitude], shop),
-          );
-      },
-      denied,
-      { timeout: 12000 },
-    );
-  }
-  return (
-    <>
-      <button disabled={status === "Locating…"} onClick={locate}>
-        Directions ↗
-      </button>
-      {status && <small role="status">{status}</small>}
-    </>
-  );
-}
 export function PharmacyResults({
   shops,
   origin,
@@ -72,14 +15,63 @@ export function PharmacyResults({
   shops: Shops;
   origin?: Point;
 }) {
+  const [ready, setReady] = useState(false);
   const [limit, setLimit] = useState(20);
   const [selected, select] = useState(0);
   const [warning, warn] = useState("");
   const root = useRef<HTMLDivElement>(null);
+  const [route, setRoute] = useState<Route | null>(null);
+  const [status, setStatus] = useState("");
+  const request = useRef<AbortController | null>(null);
   const controls = useRef<{
+    clear: () => void;
+    draw: (start: Point, index: number, trip: Route) => void;
     focus: (index: number) => void;
     reset: () => void;
   } | null>(null);
+  function clearRoute() {
+    request.current?.abort();
+    setStatus("");
+    setRoute(null);
+    controls.current?.clear();
+  }
+  function directions(i: number) {
+    if (!controls.current) return;
+    clearRoute();
+    select(i);
+    root.current?.scrollIntoView({ block: "center" });
+    const { signal } = (request.current = new AbortController());
+    async function show(start: Point) {
+      if (signal.aborted) return;
+      setStatus("Finding a driving route…");
+      try {
+        const trip = await drivingRoute(start, shops[i], signal);
+        if (signal.aborted) return;
+        controls.current?.draw(start, i, trip);
+        setRoute(trip);
+        setStatus("");
+      } catch {
+        if (!signal.aborted)
+          setStatus(
+            "No driving route available. Try again or select another pharmacy.",
+          );
+      }
+    }
+    if (origin) return void show(origin);
+    const denied = () => {
+      if (!signal.aborted)
+        setStatus(
+          "Allow location access to get directions from your position.",
+        );
+    };
+    if (!navigator.geolocation) return denied();
+    setStatus("Locating…");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => void show([coords.latitude, coords.longitude]),
+      denied,
+      { timeout: 12000 },
+    );
+  }
   useEffect(() => {
     let disposed = false;
     let map: LeafletMap | undefined;
@@ -120,7 +112,10 @@ export function PharmacyResults({
           maxWidth: 210,
           closeButton: false,
         });
-        marker.on("click", () => select(i));
+        marker.on("click", () => {
+          clearRoute();
+          select(i);
+        });
         return marker;
       });
       group.addLayers(markers).addTo(view);
@@ -154,7 +149,42 @@ export function PharmacyResults({
             );
         })
         .addTo(view);
+      const layers = L.layerGroup().addTo(view);
       controls.current = {
+        clear() {
+          layers.clearLayers();
+          if (!view.hasLayer(group)) group.addTo(view);
+        },
+        draw(start, i, trip) {
+          view.closePopup();
+          group.remove();
+          const end = markers[i].getLatLng();
+          if (!origin)
+            L.marker(start, {
+              title: "Your location",
+              icon: L.divIcon({ className: "locationDot", iconSize: [20, 20] }),
+            }).addTo(layers);
+          L.marker(end, {
+            title: shops[i].displayName.text,
+            icon: markers[i].getIcon(),
+          }).addTo(layers);
+          L.polyline(trip.path, {
+            color: "#fff",
+            weight: 10,
+            interactive: false,
+          }).addTo(layers);
+          const road = L.polyline(trip.path, {
+            className: "drivingLine",
+            color: "#1555cf",
+            weight: 6,
+            interactive: false,
+          }).addTo(layers);
+          view.fitBounds(road.getBounds().extend(start).extend(end), {
+            padding: [42, 48],
+            maxZoom: 18,
+            animate: false,
+          });
+        },
         reset,
         focus(i) {
           group.zoomToShowLayer(markers[i], () => {
@@ -165,6 +195,7 @@ export function PharmacyResults({
           });
         },
       };
+      setReady(true);
       observer = new ResizeObserver(() => view.invalidateSize());
       observer.observe(root.current);
     }
@@ -172,6 +203,7 @@ export function PharmacyResults({
       if (!disposed) warn("Map unavailable. Use the pharmacy list below.");
     });
     return () => {
+      request.current?.abort();
       disposed = true;
       controls.current = null;
       observer?.disconnect();
@@ -179,24 +211,32 @@ export function PharmacyResults({
     };
   }, [shops, origin]);
   function focusPin(i: number) {
+    clearRoute();
     select(i);
     controls.current?.focus(i);
     root.current?.scrollIntoView({ block: "center" });
   }
   const current = shops[selected];
+  function reset() {
+    clearRoute();
+    controls.current?.reset();
+  }
+
   return (
     <>
       <div className="pharmacyMap">
         <div className="mapToolbar">
           <small>
-            {origin && (
+            {(origin || route) && (
               <>
                 <i /> Your location ·{" "}
               </>
             )}
-            Select a numbered pin or zoom into a group
+            {route
+              ? "Driving route"
+              : "Select a numbered pin or zoom into a group"}
           </small>
-          <button onClick={() => controls.current?.reset()}>Fit all</button>
+          <button onClick={reset}>{route ? "Clear route" : "Fit all"}</button>
         </div>
         <div
           ref={root}
@@ -212,11 +252,40 @@ export function PharmacyResults({
             </strong>
             <br />
             <small>
-              {current.distanceKm} km ·{" "}
+              {!route &&
+                current.distanceKm +
+                  " km " +
+                  (origin ? "straight line" : "from estimated centre") +
+                  " · "}
               {current.formattedAddress || current.source}
             </small>
           </div>
-          <Directions shop={current} origin={origin} />
+          {!route && (
+            <button disabled={!ready} onClick={() => directions(selected)}>
+              Directions
+            </button>
+          )}
+          {status && <small role="status">{status}</small>}
+          {route && (
+            <section className="routeSummary">
+              <strong>
+                {route.distance} by road · {route.time} estimated
+              </strong>
+              <small>
+                Driving time excludes live traffic. Route by OSRM / FOSSGIS.
+              </small>
+              <details>
+                <summary>Driving directions</summary>
+                <ol>
+                  {route.steps.map((step, i) => (
+                    <li key={i}>
+                      {step.label} <b>{step.length}</b>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            </section>
+          )}
         </div>
       </div>
       <div className="gridset directoryCards">
@@ -247,13 +316,10 @@ export function PharmacyResults({
               {Number.isFinite(s.lat) && (
                 <>
                   <button onClick={() => focusPin(i)}>Show pin</button>
-                  <Directions shop={s} origin={origin} />
+                  <button disabled={!ready} onClick={() => directions(i)}>
+                    Directions
+                  </button>
                 </>
-              )}
-              {s.mapUri && (
-                <a href={s.mapUri} target="_blank" rel="noopener noreferrer">
-                  View on map ↗
-                </a>
               )}
             </div>
             {s.regularOpeningHours?.weekdayDescriptions?.length ? (

@@ -35,25 +35,44 @@ try {
     const pin = p.locator(".shopPin").filter({ hasText: /^3$/ });
     await pin.waitFor();
     await pin.click();
-    if (width === 1440) {
-      const popup = p.waitForEvent("popup");
-      await p.locator(".mapChoice a").click();
-      const directions = await popup;
-      await directions.waitForLoadState("domcontentloaded");
-      console.log(
-        "Directions page",
-        await directions.title(),
-        directions.url(),
-      );
-      await directions.close();
-    }
-    const url = new URL(await p.locator(".mapChoice a").getAttribute("href"));
-    assert.equal(url.origin, "https://www.openstreetmap.org");
-    assert.equal(
-      url.searchParams.get("route"),
-      "12.97000,77.59000;" + data[2].lat + "," + data[2].lon,
+    const before = p.url();
+    const routing = p.waitForResponse((r) =>
+      r.url().startsWith("https://routing.openstreetmap.de/"),
     );
-    await p.getByText("Fit all", { exact: true }).click();
+    await p.locator(".mapChoice button").click();
+    const response = await routing;
+    assert.ok(response.ok(), String(response.status()));
+    assert.ok(
+      response
+        .url()
+        .includes("77.59000,12.97000;" + data[2].lon + "," + data[2].lat),
+    );
+    const trip = (await response.json()).routes[0];
+    await p.locator("path.drivingLine").waitFor();
+    const summary = await p.locator(".routeSummary strong").innerText();
+    assert.ok(summary.includes(Math.round(trip.distance) + " m"));
+    assert.ok(summary.includes(Math.ceil(trip.duration / 60) + " min"));
+    console.log(width, summary);
+    await p.getByText("Driving directions", { exact: true }).click();
+    assert.equal(
+      await p.locator(".routeSummary li").count(),
+      trip.legs[0].steps.length,
+    );
+    assert.equal(p.url(), before);
+    assert.equal(p.context().pages().length, 1);
+    await p.getByText("Clear route", { exact: true }).click();
+    await p.locator(".shopCluster").first().waitFor();
+    assert.equal(await p.locator("path.drivingLine").count(), 0);
+    await p.route("https://routing.openstreetmap.de/**", (r) =>
+      r.fulfill({ json: { code: "NoRoute" } }),
+    );
+    await p
+      .locator(".directoryCards article")
+      .nth(3)
+      .getByText("Directions", { exact: true })
+      .click();
+    await p.getByText(/No driving route available/).waitFor();
+    assert.equal(await p.locator(".routeSummary").count(), 0);
     await p.getByText(/Show more pharmacies/).click();
     assert.equal(
       await p.locator(".nearby .directoryCards article").count(),
