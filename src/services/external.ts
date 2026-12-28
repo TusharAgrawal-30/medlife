@@ -42,6 +42,23 @@ async function request<T>(
         success = true;
         return result;
       }
+      if (action === "Google Maps" && response.status === 403) {
+        // Google ErrorInfo may include project metadata. Keep only its reason code.
+        const failure = z
+          .object({ error: z.object({ details: z.array(z.unknown()) }) })
+          .safeParse(await response.json().catch(() => null));
+        if (failure.success) {
+          for (const detail of failure.data.error.details) {
+            const info = z
+              .object({ reason: z.string().regex(/^[A-Z_]{3,70}$/) })
+              .safeParse(detail);
+            if (info.success) {
+              reason += " " + info.data.reason;
+              break;
+            }
+          }
+        }
+      }
       if (i === 1 || response.status < 500 || body) break;
       await new Promise((resolve) => setTimeout(resolve, 350));
     }

@@ -20,9 +20,17 @@ async function verify(name, url, init) {
   }
   console.log(name, data.length, "pharmacies");
 }
-await verify("PIN", endpoint.href + "?q=560001");
-await verify("Nearby", endpoint, {
-  method: "POST",
-  headers: { Origin: base.origin, "Content-Type": "application/json" },
-  body: JSON.stringify({ latitude: 12.97, longitude: 77.59 }),
+await Promise.allSettled([
+  verify("PIN", endpoint.href + "?q=560001"),
+  verify("Nearby", endpoint, {
+    method: "POST",
+    headers: { Origin: base.origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ latitude: 12.97, longitude: 77.59 }),
+  }),
+]).then((results) => {
+  for (const result of results)
+    if (result.status === "rejected") {
+      console.error(result.reason.message);
+      process.exitCode = 1;
+    }
 });
