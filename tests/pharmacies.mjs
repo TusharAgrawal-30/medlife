@@ -49,6 +49,10 @@ try {
     mimeType: "image/png",
     buffer: Buffer.from(bytes, "base64"),
   });
+  const candidate = p.getByRole("button", { name: /Dolo[- ]?650 mg/i });
+  await candidate.waitFor({ timeout: 60000 });
+  assert.equal(await p.locator(".scanPack article h3").count(), 0);
+  await candidate.click();
   await p.locator(".scanPack article h3").waitFor({ timeout: 45000 });
   await p.getByRole("button", { name: "Find listings" }).click();
   await p

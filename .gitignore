@@ -43,3 +43,4 @@ next-env.d.ts
 .india-products.gz
 /public/kendras.json
 /public/ocr/
+/public/kendras-meta.json

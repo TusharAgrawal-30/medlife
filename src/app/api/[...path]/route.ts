@@ -1,4 +1,5 @@
 import { places } from "@/services/nearby";
+import { trustedOrigin } from "@/services/requestOrigin";
 import { storeMatches, stores } from "@/services/shop";
 import { products, comparisons, scanLabels } from "@/services/products";
 import { nearName } from "@/services/match";
@@ -68,8 +69,7 @@ async function dispatch(req: NextRequest) {
   }
   if (
     !get &&
-    (!process.env.NEXT_PUBLIC_APP_URL ||
-      req.headers.get("origin") !== process.env.NEXT_PUBLIC_APP_URL ||
+    (!trustedOrigin(req.headers.get("origin")) ||
       !req.headers.get("content-type")?.startsWith("application/json"))
   )
     throw new Failure(403, "Invalid origin or content type");

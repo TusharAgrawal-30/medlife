@@ -50,10 +50,25 @@ export function packMatches(
       l.words.filter((w) => w.confidence >= 50).map((w) => w.text),
     )
     .join(" ");
+  // A number beside an explicitly non-milligram unit is not a tablet
+  // strength. Check before either compact or spaced token matching, including
+  // OCR punctuation between the digits and unit.
   if (
-    /\b(?:sr|cr|xr|er|mr|xl|dr|mcg|ml|plus|forte|retard|injection|syrup|suspension|capsules?)\b|\d(?:mg)?\s*[+/]\s*\d|\d\s*(?:mcg|ml|µg|%)|\d\s*mg\s*\//i.test(text)
+    /\d(?:\s*mg)?[\s.,:;()\[\]-]*(?:(?:[µμ]g|mcg|mc|ug|g|grams?|kg|ml|l|iu|units?)\b|%)/i.test(
+      text,
+    )
   )
     return [];
+  if (
+    /\b(?:sr|cr|xr|er|mr|xl|dr|mcg|ml|plus|forte|retard|injection|syrup|suspension|capsules?)\b|\d(?:mg)?\s*[+/]\s*\d|\d\s*(?:mcg|ml|µg|%)|\d\s*mg\s*\//i.test(
+      text,
+    )
+  )
+    return [];
+  const packCount = (word = "") =>
+    /^(?:tabs?|tablets?|capsules?|caps?|pcs?|pieces?|count|packs?|strips?|nos?)\b/i.test(
+      word.replace(/^[\s.,:;()\[\]-]+/, ""),
+    );
   function add(name: string) {
     const id = labelKey(name).replace(/(\d)mg$/, "$1");
     if (labels.has(id) || labels.has(id + "mg"))
@@ -68,15 +83,18 @@ export function packMatches(
       const { text, confidence } = words[i];
       if (!(confidence >= 70)) continue;
       const next = words[i + 1];
-      if (/^[a-z]{3,}-?\d+(?:\.\d+)?(?:mg)?$/i.test(text)) add(text);
+      if (
+        /^[a-z]{3,}-?\d+(?:\.\d+)?(?:mg)?$/i.test(text) &&
+        (/mg$/i.test(text) || !packCount(next?.text))
+      )
+        add(text);
       if (/^[a-z]{3,}$/i.test(text)) {
         const box = words[i].bbox;
         if (!box || box.y1 - box.y0 >= 38) brands.add(text);
         if (
           next?.confidence >= 70 &&
           /^\d+(?:\.\d+)?(?:mg)?$/i.test(next.text) &&
-          !/^(?:mcg|ml|g|mg\/|%)$/i.test(words[i + 2]?.text ?? "") &&
-          !/^tablets$/i.test(words[i + 2]?.text ?? "")
+          (/mg$/i.test(next.text) || !packCount(words[i + 2]?.text))
         )
           add(text + " " + next.text);
       }
@@ -84,7 +102,7 @@ export function packMatches(
         /^\d+(?:\.\d+)?mg$/i.test(text) ||
         (/^\d+(?:\.\d+)?$/.test(text) &&
           next?.confidence >= 50 &&
-          (confirm ? /^m[cg]$/i : /^mg$/i).test(next.text))
+          /^mg$/i.test(next.text))
       )
         doses.add(text.replace(/mg$/i, ""));
     }

@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ScanPack } from "./ScanPack";
+import { scannerCopy } from "./scannerCopy";
 import { Camera } from "lucide-react";
 import { useRef, useState } from "react";
 import {
@@ -23,7 +24,9 @@ import { useLanguage } from "@/context/LanguageContext";
 import { LANGUAGE_LABELS, Language } from "@/i18n/translations";
 import { api, run, useData } from "./api";
 export function SearchBox() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const copy = scannerCopy[lang];
+  const search = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [show, toggle] = useState(false);
   return (
@@ -31,7 +34,8 @@ export function SearchBox() {
       <form action="/medicines" className="search">
         <Search size={20} />
         <input
-          aria-label="Medicine search"
+          ref={search}
+          aria-label={copy.search}
           name="q"
           placeholder={t.home.placeholderMedicines}
           required
@@ -40,7 +44,7 @@ export function SearchBox() {
         <button
           type="button"
           className="cameraSearch"
-          aria-label="Scan medicine pack"
+          aria-label={copy.scan}
           aria-haspopup="dialog"
           onClick={() => {
             toggle(true);
@@ -60,10 +64,20 @@ export function SearchBox() {
         }}
       >
         <button type="button" onClick={() => dialog.current?.close()}>
-          Close
+          {copy.close}
         </button>
-        <h2 id="scanTitle">Scan medicine pack</h2>
+        <h2 id="scanTitle">{copy.scan}</h2>
         {show && <ScanPack startLive />}
+        <button
+          type="button"
+          onClick={() => {
+            dialog.current?.close();
+            toggle(false);
+            requestAnimationFrame(() => search.current?.focus());
+          }}
+        >
+          {copy.manual}
+        </button>
       </dialog>
     </>
   );

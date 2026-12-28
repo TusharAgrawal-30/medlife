@@ -33,6 +33,10 @@ try {
     if (!i) await click("Retake");
   }
   await click("Read label");
+  const candidate = page.getByRole("button", { name: /Dolo[- ]?650 mg/i });
+  await candidate.waitFor({ timeout: 60000 });
+  assert.equal(await page.locator(".scanPack article h3").count(), 0);
+  await candidate.click();
   await page.locator(".scanPack article h3").waitFor();
   if (process.env.HOME_SCAN) {
     const box = page.getByRole("dialog");

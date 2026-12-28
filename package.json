@@ -8,7 +8,7 @@
     "postbuild": "node scripts/seed-on-release.mjs",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --import tsx --test tests/core.test.ts",
+    "test": "node --import tsx --test tests/core.test.ts tests/reliability.test.ts",
     "import": "node --env-file-if-exists=.env --import tsx scripts/import.ts",
     "postinstall": "prisma generate",
     "typecheck": "next typegen && tsc --noEmit",
@@ -19,7 +19,9 @@
     "products": "python3 scripts/products.py",
     "sync:india": "node --env-file-if-exists=.env scripts/sync-india.mjs",
     "prebuild": "node scripts/scanner.mjs && node scripts/kendras.mjs",
-    "predev": "node scripts/scanner.mjs && node scripts/kendras.mjs"
+    "predev": "node scripts/scanner.mjs && node scripts/kendras.mjs",
+    "test:browser": "node tests/browser-suite.mjs",
+    "refresh:kendras": "node scripts/kendras.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

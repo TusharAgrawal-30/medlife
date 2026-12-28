@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db } from "../lib/db";
+import { allowSerperRequest } from "./providerBudget";
 export const https = z.url({ protocol: /^https$/ });
 export class Unavailable extends Error {}
 const key = (v?: string) => {
@@ -16,6 +17,13 @@ async function request<T>(
   let success = false;
   let reason = "network";
   try {
+    if (
+      url.startsWith("https://google.serper.dev/") &&
+      !(await allowSerperRequest())
+    ) {
+      reason = "provider budget unavailable or exhausted";
+      throw new Unavailable();
+    }
     for (let i = 0; i < 2; i++) {
       reason = "network";
       const response = await fetch(url, {

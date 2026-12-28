@@ -2,7 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
-    "/api/**": ["./data/*.json", "./public/kendras.json"],
+    "/api/**": [
+      "./data/*.json",
+      "./public/kendras.json",
+      "./public/kendras-meta.json",
+    ],
   },
   async headers() {
     return [

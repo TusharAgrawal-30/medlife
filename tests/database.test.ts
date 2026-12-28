@@ -19,6 +19,24 @@ test("isolated Prisma import, publication, REST search, comparisons and analytic
     "postgresql://postgres:postgres@127.0.0.1:35439/postgres?connection_limit=1&sslmode=disable";
   const { db } = await import("../src/lib/db");
   try {
+    const { reserveDailyCredit } =
+      await import("../src/services/providerBudget");
+    const now = new Date("2026-01-01T12:00:00Z");
+    const reserved = await Promise.all(
+      Array.from({ length: 7 }, () =>
+        reserveDailyCredit("fixture:quota", 3, now),
+      ),
+    );
+    assert.equal(reserved.filter(Boolean).length, 3);
+    assert.equal(await reserveDailyCredit("fixture:quota", 3, now), false);
+    assert.equal(
+      await reserveDailyCredit(
+        "fixture:quota",
+        3,
+        new Date("2026-01-02T00:00:00Z"),
+      ),
+      true,
+    );
     const { write } = await import("../src/services/catalog");
     const { stats, personal } = await import("../src/services/stats");
     const { GET } = await import("../src/app/api/[...path]/route");

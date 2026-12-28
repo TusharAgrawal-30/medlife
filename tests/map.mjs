@@ -16,6 +16,44 @@ try {
       console.log(e.message);
     });
     let tile = false;
+    if (process.env.MOCK_ROUTES === "1") {
+      await p.route("https://routing.openstreetmap.de/**", (r) => {
+        const points = new URL(r.request().url()).pathname
+          .split("/")
+          .at(-1)
+          .split(";")
+          .map((x) => x.split(",").map(Number));
+        const mode = r.request().url().includes("routed-foot")
+          ? 2
+          : r.request().url().includes("routed-bike")
+            ? 1
+            : 0;
+        return r.fulfill({
+          json: {
+            code: "Ok",
+            routes: [
+              {
+                distance: 850 + mode * 100,
+                duration: 120 + mode * 120,
+                geometry: { type: "LineString", coordinates: points },
+                legs: [
+                  {
+                    steps: [
+                      {
+                        name: "Fixture Road",
+                        distance: 850 + mode * 100,
+                        maneuver: { type: "depart" },
+                      },
+                      { name: "", distance: 0, maneuver: { type: "arrive" } },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      });
+    }
     p.on("response", (res) => {
       if (res.url().startsWith("https://tile.openstreetmap.org/") && res.ok())
         tile = true;
@@ -114,7 +152,7 @@ try {
       tile,
     );
     assert.deepEqual(errors, []);
-    assert.ok(tile);
+    if (process.env.MOCK_ROUTES !== "1") assert.ok(tile);
     await p.close();
   }
 } finally {

@@ -54,9 +54,12 @@ export async function readPack(
       b.paragraphs.flatMap((p) => p.lines),
     );
     lines.push(...current);
-    const matches = packMatches(lines, labels);
-    if (matches.length) return { matches, automatic: matches.length === 1 };
   }
-  const suggestions = packMatches(lines, labels, true);
-  return { matches: suggestions, automatic: false };
+  // Do not let the first OCR pass trigger a lookup. All preprocessing passes
+  // contribute evidence, and the user must confirm even one proposed match.
+  const matches = packMatches(lines, labels);
+  const suggestions = matches.length
+    ? matches
+    : packMatches(lines, labels, true);
+  return { matches: suggestions };
 }

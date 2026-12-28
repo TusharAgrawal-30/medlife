@@ -399,8 +399,15 @@ test("pack recognition separates brand strength from unrelated pack numbers", ()
   assert.deepEqual(read("Brand 0.5mg"), ["Brand 0.5"]);
   assert.deepEqual(read("Dolo 650|Dolo 500"), ["Dolo 650", "Dolo 500"]);
   assert.deepEqual(read("Allegra|120 mc"), []);
-  assert.deepEqual(read("Allegra|120 mc", true), ["Allegra 120"]);
+  assert.deepEqual(read("Allegra|120 mc", true), []);
+  assert.deepEqual(read("Allegra|120 mg", true), ["Allegra 120"]);
+  assert.deepEqual(read("Dolo 650 mg tablets"), ["Dolo 650"]);
   for (const text of [
+    "Dolo650 g.",
+    "Dolo 650 g.",
+    "Dolo650 tablets",
+    "Dolo 650 tablets",
+    "Dolo650 μg.",
     "Dolo 650 SR",
     "Dolo 650mcg",
     "Dolo 650|500 mg",

@@ -16,18 +16,20 @@ type Kendra = Point & {
   state: string;
 };
 async function load() {
-  const [geo, osm, jan] = await Promise.all([
+  const [geo, osm, jan, meta] = await Promise.all([
     readFile("data/locations.json", "utf8"),
     readFile("data/pharmacies.json", "utf8"),
     readFile("public/kendras.json", "utf8").catch((error) => {
       if (error.code === "ENOENT") return "[]";
       throw error;
     }),
+    readFile("public/kendras-meta.json", "utf8").catch(() => "{}"),
   ]);
   const cities: Record<string, number[]> = JSON.parse(geo);
   const { shops, updated }: { shops: Shop[]; updated: string } =
     JSON.parse(osm);
   const kendras: Kendra[] = JSON.parse(jan);
+  const kendraDate = JSON.parse(meta).sourceDate;
   const entries = shops.map((s) => ({
     ...s,
     source: "OpenStreetMap",
@@ -42,7 +44,7 @@ async function load() {
       lat: k.lat,
       lon: k.lon,
       source: "Jan Aushadhi directory",
-      updated: "",
+      updated: typeof kendraDate === "string" ? kendraDate : "",
     });
   }
   return { cities, entries };
