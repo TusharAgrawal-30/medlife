@@ -45,9 +45,21 @@ async function request<T>(
       if (action === "Google Maps" && response.status === 403) {
         // Google ErrorInfo may include project metadata. Keep only its reason code.
         const failure = z
-          .object({ error: z.object({ details: z.array(z.unknown()) }) })
+          .object({
+            error: z.object({
+              details: z.array(z.unknown()).default([]),
+              message: z.string().optional(),
+            }),
+          })
           .safeParse(await response.json().catch(() => null));
         if (failure.success) {
+          // Some denials only describe the problem in a message containing URLs.
+          const message = failure.data.error.message ?? "";
+          if (/\bbilling\b/i.test(message)) reason += " BILLING";
+          else if (/not authorized|restricted|blocked/i.test(message))
+            reason += " RESTRICTION";
+          else if (/not been used|disabled/i.test(message))
+            reason += " SERVICE_DISABLED";
           for (const detail of failure.data.error.details) {
             const info = z
               .object({ reason: z.string().regex(/^[A-Z_]{3,70}$/) })
