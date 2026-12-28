@@ -116,3 +116,55 @@ export function packMatches(
       (doses.size === 1 && doses.has(name.match(/\d+(?:\.\d+)?$/)?.[0] ?? "")),
   );
 }
+
+// Read a complete tablet heading, never a dosage instruction elsewhere on the foil.
+export function ingredientMatches(
+  lines: { words: Word[] }[],
+  labels: Set<string>,
+) {
+  const hits = new Set<string>();
+  for (const { words } of lines) {
+    const text = words.map((w) => w.text).join(" ");
+    const clear = words
+      .filter((w) => w.confidence >= 70)
+      .map((w) => w.text)
+      .join(" ");
+    if (
+      /\b(?:extended|modified|delayed|sustained|controlled)\s+release\b|\d\s*mg\s*[+/]|\b(?:sr|cr|xr|mr)\b/i.test(
+        clear,
+      )
+    )
+      return [];
+    if (!/\btablets?\b/i.test(text)) continue;
+    if (/\d\s*(?:mcg|[µμu]g|ml|iu|g|units?)\b/i.test(text)) return [];
+    if (
+      /\b(?:sr|cr|mr|xr|dr|er|xl|plus|retard|extended|delayed|modified|dispersible|chewable|release|combination|and|with)\b|[+&/]/i.test(
+        text,
+      )
+    )
+      return [];
+    for (let i = 0; i < words.length; i++) {
+      const ingredient = words[i];
+      if (!/^[a-z]{3,}$/i.test(ingredient.text) || ingredient.confidence < 70)
+        continue;
+      const form = words[i + 1];
+      if (!form || !/^tablets?$/i.test(form.text) || form.confidence < 65)
+        continue;
+      let j = i + 2;
+      if (/^(?:i\.?p|b\.?p|u\.?s\.?p)\.?$/i.test(words[j]?.text ?? "")) j++;
+      const number = words[j];
+      if (!number || number.confidence < 65) continue;
+      const dose = /^(\d+(?:\.\d+)?)(mg)?$/i.exec(number.text);
+      if (
+        !dose ||
+        (!dose[2] &&
+          !(words[j + 1]?.confidence >= 65 && /^mg$/i.test(words[j + 1].text)))
+      )
+        continue;
+      const name = ingredient.text.toLowerCase() + " " + dose[1];
+      if (!labels.has("ingredient:" + name + "mg")) return [];
+      hits.add(name[0].toUpperCase() + name.slice(1));
+    }
+  }
+  return hits.size === 1 ? [...hits] : [];
+}

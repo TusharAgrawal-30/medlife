@@ -25,14 +25,14 @@ export const scannerCopy = {
     size: "Please use a photo smaller than 15 MB.",
     reading: "Reading the pack on this device…",
     confirm:
-      "Confirm only if the brand and strength below match your tablet pack in milligrams (mg).",
+      "Confirm only if the medicine name and strength below match your tablet pack in milligrams (mg).",
     noMatch:
       "No clear medicine match. Crop the photo to the name and strength, avoid glare, or type the name.",
     unreadable:
       "Could not read this photo. Try a clear JPEG or enter the name manually.",
     starting: "Starting camera…",
     guide:
-      "Frame the English brand and strength together. Tilt shiny strips away from glare. Photos stay on this device. MedLife looks up the matched name and strength.",
+      "Frame the English medicine name and strength together. Tilt shiny strips away from glare. Photos stay on this device. MedLife looks up the matched name and strength.",
     alternatives: "Generic alternatives",
     review:
       "Ask a pharmacist before switching. These listings compare ingredient, strength and tablet form.",
@@ -63,13 +63,13 @@ export const scannerCopy = {
     size: "15 MB से छोटी फ़ोटो चुनें।",
     reading: "इस डिवाइस पर पैक पढ़ा जा रहा है…",
     confirm:
-      "केवल तभी पुष्टि करें जब नीचे का ब्रांड और मिलीग्राम (mg) में ताकत आपके पैक से मेल खाती हो।",
+      "केवल तभी पुष्टि करें जब नीचे का दवा का नाम और मिलीग्राम (mg) में ताकत आपके पैक से मेल खाती हो।",
     noMatch:
       "दवा का स्पष्ट मिलान नहीं मिला। नाम और ताकत वाली फ़ोटो काटें, चमक से बचें या नाम लिखें।",
     unreadable: "यह फ़ोटो पढ़ी नहीं जा सकी। साफ़ JPEG चुनें या नाम स्वयं लिखें।",
     starting: "कैमरा शुरू हो रहा है…",
     guide:
-      "अंग्रेज़ी में छपा ब्रांड और ताकत एक साथ फ़ोटो में लें। चमकदार पट्टी को थोड़ा तिरछा रखें। फ़ोटो इसी डिवाइस पर रहती है; मेल खाता नाम और ताकत MedLife में खोजे जाते हैं।",
+      "अंग्रेज़ी में छपा दवा का नाम और ताकत एक साथ फ़ोटो में लें। चमकदार पट्टी को थोड़ा तिरछा रखें। फ़ोटो इसी डिवाइस पर रहती है; मेल खाता नाम और ताकत MedLife में खोजे जाते हैं।",
     alternatives: "जेनेरिक विकल्प",
     review:
       "दवा बदलने से पहले फार्मासिस्ट से पूछें। ये सूचियाँ घटक, ताकत और गोली के रूप की तुलना करती हैं।",
@@ -99,13 +99,13 @@ export const scannerCopy = {
     directoryUnavailable: "ಡೈರೆಕ್ಟರಿ ಲಭ್ಯವಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
     size: "15 MB ಗಿಂತ ಚಿಕ್ಕ ಫೋಟೋ ಬಳಸಿ.",
     reading: "ಈ ಸಾಧನದಲ್ಲೇ ಪ್ಯಾಕ್ ಓದಲಾಗುತ್ತಿದೆ…",
-    confirm: "ಕೆಳಗಿನ ಬ್ರ್ಯಾಂಡ್ ಮತ್ತು ಮಿಲಿಗ್ರಾಂ (mg) ಶಕ್ತಿ ನಿಮ್ಮ ಪ್ಯಾಕ್‌ಗೆ ಹೊಂದಿದರೆ ಮಾತ್ರ ದೃಢಪಡಿಸಿ.",
+    confirm: "ಕೆಳಗಿನ ಔಷಧದ ಹೆಸರು ಮತ್ತು ಮಿಲಿಗ್ರಾಂ (mg) ಶಕ್ತಿ ನಿಮ್ಮ ಪ್ಯಾಕ್‌ಗೆ ಹೊಂದಿದರೆ ಮಾತ್ರ ದೃಢಪಡಿಸಿ.",
     noMatch:
       "ಸ್ಪಷ್ಟ ಹೊಂದಾಣಿಕೆ ಸಿಗಲಿಲ್ಲ. ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯ ಭಾಗವನ್ನು ಕತ್ತರಿಸಿ, ಪ್ರತಿಫಲನ ತಪ್ಪಿಸಿ ಅಥವಾ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ.",
     unreadable: "ಫೋಟೋ ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸ್ಪಷ್ಟ JPEG ಬಳಸಿ ಅಥವಾ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ.",
     starting: "ಕ್ಯಾಮೆರಾ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ…",
     guide:
-      "ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಮುದ್ರಿತ ಬ್ರ್ಯಾಂಡ್ ಮತ್ತು ಶಕ್ತಿಯನ್ನು ಒಟ್ಟಿಗೆ ಚಿತ್ರಿಸಿ. ಹೊಳೆಯುವ ಪಟ್ಟಿಯನ್ನು ಪ್ರತಿಫಲನದಿಂದ ದೂರ ಓರೆಯಾಗಿಸಿ. ಫೋಟೋ ಈ ಸಾಧನದಲ್ಲೇ ಇರುತ್ತದೆ; ಹೊಂದುವ ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯನ್ನು MedLife ಹುಡುಕುತ್ತದೆ.",
+      "ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಮುದ್ರಿತ ಔಷಧದ ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯನ್ನು ಒಟ್ಟಿಗೆ ಚಿತ್ರಿಸಿ. ಹೊಳೆಯುವ ಪಟ್ಟಿಯನ್ನು ಪ್ರತಿಫಲನದಿಂದ ದೂರ ಓರೆಯಾಗಿಸಿ. ಫೋಟೋ ಈ ಸಾಧನದಲ್ಲೇ ಇರುತ್ತದೆ; ಹೊಂದುವ ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯನ್ನು MedLife ಹುಡುಕುತ್ತದೆ.",
     alternatives: "ಜೆನೆರಿಕ್ ಪರ್ಯಾಯಗಳು",
     review:
       "ಔಷಧ ಬದಲಿಸುವ ಮೊದಲು ಫಾರ್ಮಸಿಸ್ಟ್‌ರನ್ನು ಕೇಳಿ. ಇವು ಘಟಕ, ಶಕ್ತಿ ಮತ್ತು ಮಾತ್ರೆಯ ರೂಪವನ್ನು ಹೋಲಿಸುತ್ತವೆ.",

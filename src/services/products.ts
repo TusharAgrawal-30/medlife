@@ -215,6 +215,8 @@ export async function scanLabels() {
   if (labels) return labels;
   const names = new Set<string>();
   for (const { row } of await directory()) {
+    const formulation = tabletKey(row);
+    if (formulation?.endsWith("mg")) names.add("ingredient:" + formulation);
     const text = labelKey(row[0]);
     if (/^[a-z]{3,}[a-z0-9.]*$/.test(text)) names.add(text);
   }

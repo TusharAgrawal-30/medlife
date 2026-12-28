@@ -1,5 +1,5 @@
 import type { Worker, Line } from "tesseract.js";
-import { packMatches } from "@/services/scan";
+import { packMatches, ingredientMatches } from "@/services/scan";
 
 export async function readPack(
   worker: Worker,
@@ -61,5 +61,22 @@ export async function readPack(
   const suggestions = matches.length
     ? matches
     : packMatches(lines, labels, true);
-  return { matches: suggestions };
+  if (suggestions.length) return { matches: suggestions, ingredient: false };
+  // Dark ink on textured silver strips can disappear in the colour pass.
+  const mask = ctx.createImageData(canvas.width, canvas.height);
+  for (let i = 0; i < original.data.length; i += 4) {
+    const ink =
+      original.data[i] * 0.299 +
+        original.data[i + 1] * 0.587 +
+        original.data[i + 2] * 0.114 <
+      135;
+    mask.data[i] = mask.data[i + 1] = mask.data[i + 2] = ink ? 0 : 255;
+    mask.data[i + 3] = 255;
+  }
+  ctx.putImageData(mask, 0, 0);
+  const { data } = await worker.recognize(canvas, {}, { blocks: true });
+  const dark = (data.blocks ?? []).flatMap((b) =>
+    b.paragraphs.flatMap((p) => p.lines),
+  );
+  return { matches: ingredientMatches(dark, labels), ingredient: true };
 }

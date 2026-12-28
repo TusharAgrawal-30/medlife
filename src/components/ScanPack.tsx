@@ -32,6 +32,7 @@ export function ScanPack({
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<ScannerKey | "">("");
+  const [ingredient, setIngredient] = useState(false);
   const [lines, setLines] = useState<string[]>([]);
   const video = useRef<HTMLVideoElement>(null);
   const photo = useRef<HTMLCanvasElement>(null);
@@ -98,8 +99,32 @@ export function ScanPack({
     setNote("checking");
     try {
       const { items }: { items: Match[] } = await api(
-        "india/compare?q=" + encodeURIComponent(name),
+        "india/compare?q=" +
+          encodeURIComponent(name + (ingredient ? "mg" : "")) +
+          (ingredient ? "&pairs=1" : ""),
       );
+      if (ingredient) {
+        const expected = name
+          .toLowerCase()
+          .replace(/ (\d+(?:\.\d+)?)$/, " ($1mg)");
+        const products = items
+          .flatMap(({ row, other }) => [row, ...other])
+          .filter(
+            (row) =>
+              row[1].toLowerCase() === expected && / Tablet$/i.test(row[0]),
+          );
+        if (!products.length) {
+          setNote("notConfirmed");
+          return;
+        }
+        setMatch({
+          row: [name + " mg Tablet", products[0][1], ""],
+          other: products.slice(0, 6),
+        });
+        if (active.current) choose?.(name);
+        setNote("possible");
+        return;
+      }
       const id = labelKey(name).replace(/(\d)mg$/, "$1");
       const exact = items.filter(
         ({ row }) =>
@@ -143,11 +168,12 @@ export function ScanPack({
         workerBlobURL: false,
       });
       try {
-        const { matches: options } = await readPack(
+        const { matches: options, ingredient: generic } = await readPack(
           worker,
           file,
           await names(),
         );
+        setIngredient(generic);
         setLines(options);
         setNote(options.length ? "confirm" : "noMatch");
       } finally {
@@ -261,7 +287,8 @@ export function ScanPack({
         <article className="tile">
           <h3>{match.row[0]}</h3>
           <p>
-            {match.row[1]} · {match.row[2]}
+            {match.row[1]}
+            {match.row[2] && " · " + match.row[2]}
           </p>
           <details open>
             <summary>{copy.alternatives}</summary>
