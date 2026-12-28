@@ -116,7 +116,7 @@ function Editor({
     </div>
   );
 }
-function Manager({ type }: { type: string }) {
+function Manager({ type, actor }: { type: string; actor: string }) {
   const [q, search] = useState(""),
     [page, go] = useState(1),
     [status, filter] = useState(""),
@@ -124,9 +124,9 @@ function Manager({ type }: { type: string }) {
     [selected, edit] = useState<Row>(),
     [report, show] = useState("");
   const path = "admin/" + type;
-  const result = useData<Row[]>(
+  const result = useData<{ items: Row[]; hasNext: boolean }>(
     path +
-      "?page=" +
+      "?pagination=cursor&page=" +
       page +
       "&q=" +
       encodeURIComponent(q) +
@@ -145,6 +145,7 @@ function Manager({ type }: { type: string }) {
         <input
           placeholder="Filter by name"
           onChange={(e) => {
+            edit(undefined);
             search(e.target.value);
             go(1);
           }}
@@ -166,7 +167,7 @@ function Manager({ type }: { type: string }) {
       </div>
       {result.status}
       <DataTable
-        data={result.data ?? []}
+        data={result.data?.items ?? []}
         edit={(r) => {
           edit(r);
           const {
@@ -201,11 +202,23 @@ function Manager({ type }: { type: string }) {
         }}
       />
       <div className="row">
-        <button disabled={page === 1} onClick={() => go(page - 1)}>
+        <button
+          disabled={page === 1}
+          onClick={() => {
+            edit(undefined);
+            go(page - 1);
+          }}
+        >
           Previous
         </button>
         {page}
-        <button disabled={!result.data?.length} onClick={() => go(page + 1)}>
+        <button
+          disabled={!result.data?.hasNext}
+          onClick={() => {
+            edit(undefined);
+            go(page + 1);
+          }}
+        >
           Next
         </button>
       </div>
@@ -213,7 +226,11 @@ function Manager({ type }: { type: string }) {
         selected && (
           <div className="row">
             {selected.id}
+            {selected.id === actor && (
+              <span>Your account · Access changes disabled</span>
+            )}
             <button
+              disabled={selected.id === actor}
               onClick={() =>
                 mutate(
                   path + "/" + selected.id,
@@ -228,6 +245,7 @@ function Manager({ type }: { type: string }) {
               Make {selected.role === "ADMIN" ? "user" : "admin"}
             </button>
             <button
+              disabled={selected.id === actor}
               onClick={() =>
                 mutate(
                   path + "/" + selected.id,
@@ -366,12 +384,17 @@ function Manager({ type }: { type: string }) {
     </article>
   );
 }
-export default function Admin() {
+export default function Admin({ actor }: { actor: string }) {
   const [type, set] = useState("medicines");
   const { data, status } = useData<{
     services: {
       action: string;
       last: { createdAt: string; success: boolean } | null;
+    }[];
+    failureHistory: {
+      action: string;
+      _count: { _all: number };
+      _max: { createdAt: string };
     }[];
     counts: Record<string, number>;
     trend: Record<string, number>[];
@@ -395,7 +418,9 @@ export default function Admin() {
                         ? "Published medicines"
                         : k === "pending"
                           ? "Pending verification"
-                          : k}
+                          : k === "failures"
+                            ? "Failed requests · all time"
+                            : k}
                   </CardDescription>
                   <CardTitle className="text-3xl">{v}</CardTitle>
                 </CardHeader>
@@ -454,16 +479,44 @@ export default function Admin() {
                 </article>
               ))}
             </div>
+            {data.failureHistory.map((f) => (
+              <p key={f.action}>
+                {f.action} · {f._count._all} failed requests · Last failure{" "}
+                {new Date(f._max.createdAt).toLocaleString()}
+              </p>
+            ))}
             <button onClick={() => location.reload()}>Refresh status</button>
           </details>
           <details>
             <summary>Integrations</summary>
             {data.configured.map((v) => (
               <p key={v.name}>
-                {v.name} · {v.ready ? "Configured" : "Unset"}
+                {v.name} ·{" "}
+                {v.ready
+                  ? "Configured"
+                  : v.name === "OPENFDA_API_KEY"
+                    ? "Public access (no key)"
+                    : "Unset"}
               </p>
             ))}
             <button
+              onClick={() =>
+                run(async () => {
+                  await api("admin/check-openfda", "POST");
+                  location.reload();
+                }, "openFDA responded")
+              }
+            >
+              Test openFDA
+            </button>
+            <p>
+              Government sync requires a compatible resource and imports new
+              records as drafts.
+            </p>
+            <button
+              disabled={data.configured.some(
+                (v) => v.name.startsWith("DATA_GOV_") && !v.ready,
+              )}
               onClick={() =>
                 run(async () => {
                   await api("admin/sync", "POST");
@@ -488,7 +541,7 @@ export default function Admin() {
           </button>
         ))}
       </div>
-      <Manager key={type} type={type} />
+      <Manager actor={actor} key={type} type={type} />
     </div>
   );
 }

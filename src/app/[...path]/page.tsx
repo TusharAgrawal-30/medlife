@@ -68,7 +68,7 @@ export default async function Page({
         configuration.
       </article>
     );
-  if (p === "admin") return <Admin />;
+  if (p === "admin") return <Admin actor={user.id} />;
   if (p === "dashboard")
     return (
       <>

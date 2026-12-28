@@ -22,6 +22,14 @@ const missing = () => {
   throw new Failure(404, "Record unavailable");
 };
 async function sync(actor: string) {
+  if (
+    !process.env.DATA_GOV_API_KEY?.trim() ||
+    !z.uuid().safeParse(process.env.DATA_GOV_RESOURCE).success
+  )
+    throw new Failure(
+      503,
+      "Configure a data.gov.in key and compatible resource before syncing.",
+    );
   let success = false;
   try {
     const report = await write(await government(), actor, "import");
@@ -211,9 +219,21 @@ async function dispatch(req: NextRequest) {
     }
     return missing();
   }
+  const adminPage = url.searchParams.get("pagination") === "cursor";
   const admin = root === "admin",
     actor = admin ? (await current(true)).id : "";
+  // Fetch one extra row so a full final page never links to an empty page.
+  if (admin && adminPage) paging.take++;
+  function pageResult<T>(rows: T[]) {
+    return admin && adminPage
+      ? { items: rows.slice(0, 12), hasNext: rows.length > 12 }
+      : rows;
+  }
   if (admin) {
+    if (a === "check-openfda" && post) {
+      await label("617312");
+      return true;
+    }
     if (a === "analytics" && get) return stats();
     if (a === "sync" && post) return sync(actor);
     if (a === "logs" && get) {
@@ -226,11 +246,13 @@ async function dispatch(req: NextRequest) {
     }
     if (a === "users") {
       if (get)
-        return db.userProfile.findMany({
-          ...paging,
-          where: { name: { contains: q, mode: "insensitive" } },
-          orderBy: { createdAt: "desc" },
-        });
+        return pageResult(
+          await db.userProfile.findMany({
+            ...paging,
+            where: { name: { contains: q, mode: "insensitive" } },
+            orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+          }),
+        );
       if (method === "PATCH" && b !== actor) {
         const data = z
           .object({ role: z.enum(["USER", "ADMIN"]), active: z.boolean() })
@@ -388,7 +410,7 @@ async function dispatch(req: NextRequest) {
     page !== 1 ||
     !/^[a-z]{6,}$/i.test(q)
   )
-    return direct;
+    return pageResult(direct);
   const candidates = await listingsDb.listing.findMany({
     where: base,
     select: { name: true, generic: true },

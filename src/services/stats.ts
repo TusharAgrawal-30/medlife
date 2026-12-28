@@ -68,6 +68,12 @@ export async function stats() {
   ]);
   return {
     services,
+    failureHistory: await db.apiRequestLog.groupBy({
+      by: ["action"],
+      where: { success: false },
+      _count: { _all: true },
+      _max: { createdAt: true },
+    }),
     counts: {
       publishedSchemes,
       users,
@@ -87,6 +93,6 @@ export async function stats() {
       "DATA_GOV_API_KEY",
       "DATA_GOV_RESOURCE",
       "CRON_SECRET",
-    ].map((name) => ({ name, ready: Boolean(process.env[name]) })),
+    ].map((name) => ({ name, ready: Boolean(process.env[name]?.trim()) })),
   };
 }
