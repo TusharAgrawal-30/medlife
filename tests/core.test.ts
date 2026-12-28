@@ -80,7 +80,11 @@ test("RxNorm concepts, provider failures and ambiguous labels", async (t) => {
       },
     }),
   );
+  mock.mock.mockImplementationOnce(async () => {
+    throw new Error("network unavailable");
+  });
   assert.equal((await rx("Fixture"))[0].rxcui, "1");
+  assert.equal(mock.mock.callCount(), 2);
   mock.mock.mockImplementation(async () =>
     Response.json({ results: [{ openfda: { rxcui: ["1", "2"] } }] }),
   );

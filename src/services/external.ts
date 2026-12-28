@@ -14,8 +14,10 @@ async function request<T>(
   body?: object,
 ) {
   let success = false;
+  let reason = "network";
   try {
     for (let i = 0; i < 2; i++) {
+      reason = "network";
       const response = await fetch(url, {
         method: body ? "POST" : "GET",
         headers: { "Content-Type": "application/json", ...headers },
@@ -23,19 +25,33 @@ async function request<T>(
         redirect: "error",
         cache: "no-store",
         signal: AbortSignal.timeout(6000),
+      }).catch((error: unknown) => {
+        if (error instanceof Error && error.name === "TimeoutError")
+          reason = "timeout";
+        return null;
       });
+      if (!response) {
+        if (body || i === 1) break;
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        continue;
+      }
+      reason = "HTTP " + response.status;
       if (response.ok) {
+        reason = "invalid response";
         const result = schema.parse(await response.json());
         success = true;
         return result;
       }
-      if (response.status < 500 || body) break;
+      if (i === 1 || response.status < 500 || body) break;
       await new Promise((resolve) => setTimeout(resolve, 350));
     }
     throw new Unavailable();
   } catch {
     throw new Unavailable();
   } finally {
+    // Exclude request URLs, search terms, keys, coordinates and response bodies.
+    if (!success && process.env.NODE_ENV === "production")
+      console.warn("Provider request failed", { action, reason });
     if (process.env.DATABASE_URL)
       await db.apiRequestLog
         .create({ data: { action, success } })
