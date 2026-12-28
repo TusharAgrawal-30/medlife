@@ -207,9 +207,10 @@ export async function localListings(ll: string, query: string) {
     if (!item.success) return [];
     const p = item.data;
     if (
-      !/\b(?:pharmac(?:y|ies)|chemists?|medical(?:s|[ -]*(?:stores?|shops?|hall))|drug[ -]*stores?)\b/i.test(
+      !/\b(?:pharmac(?:y|ies)|chemists?|medical(?:s|[ -]*(?:(?:and|&)[ -]*general[ -]*)?(?:stores?|shops?|hall))|drug[ -]*stores?)\b/i.test(
         (p.category ?? "") + " " + p.title,
-      )
+      ) &&
+      !/\bmedical$/i.test(p.title.trim())
     )
       return [];
     return [

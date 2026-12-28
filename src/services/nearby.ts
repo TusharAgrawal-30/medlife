@@ -68,6 +68,18 @@ const searches = [
   ["chemist", 16],
   ["drugstore", 15],
 ] as const;
+// Search hints for reported gaps. Only provider results can create pins.
+const neighbourhoods = [
+  {
+    lat: 12.924,
+    lon: 77.501,
+    queries: [
+      "N V Medical Pattanagere Main Road Bengaluru",
+      "medical stores near Pattanagere Metro Station Bengaluru",
+      "medicals Pattanagere Main Road Global Village Bengaluru",
+    ],
+  },
+];
 const areaCache = new Map<
   string,
   { expires: number; shops: Promise<Shop[]> }
@@ -85,9 +97,12 @@ async function additionalShops(center: Point) {
   const saved = areaCache.get(area);
   if (saved && saved.expires > Date.now()) return saved.shops;
   // Share in-flight calls too. A single provider error must not hide other hits.
-  const shops = Promise.allSettled(
-    searches.map(([q, zoom]) => localListings(area + "," + zoom + "z", q)),
-  ).then((results) => {
+  const shops = Promise.allSettled([
+    ...neighbourhoods
+      .filter((n) => distance(center, n) < 2)
+      .flatMap((n) => n.queries.map((q) => localListings(area + ",17z", q))),
+    ...searches.map(([q, zoom]) => localListings(area + "," + zoom + "z", q)),
+  ]).then((results) => {
     const entry = areaCache.get(area);
     if (entry?.shops === shops && results.some((r) => r.status === "rejected"))
       entry.expires = Date.now() + 60000;

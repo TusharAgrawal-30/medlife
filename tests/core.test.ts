@@ -323,7 +323,7 @@ test("sparse areas merge local pharmacies, exclude distant shops and keep Kendra
             { title: "Example Pharmacy", latitude: 12.924, longitude: 77.499 },
             { title: "Example Pharmacy", latitude: 12.924, longitude: 77.499 },
             {
-              title: "Local Medical Store",
+              title: "Local Medical & General Store",
               category: "Store",
               latitude: 12.9231,
               longitude: 77.499,
@@ -341,9 +341,10 @@ test("sparse areas merge local pharmacies, exclude distant shops and keep Kendra
     );
     const lookup = () => places("", { latitude: 12.923, longitude: 77.499 });
     const [rows] = await Promise.all([lookup(), lookup()]);
-    assert.equal(calls.mock.callCount(), 5);
-    assert.equal(queries.size, 5);
-    assert.equal(rows[0].displayName.text, "Local Medical Store");
+    assert.equal(calls.mock.callCount(), 8);
+    assert.equal(queries.size, 8);
+    assert.ok([...queries].some((q) => q.includes("Pattanagere Main Road")));
+    assert.equal(rows[0].displayName.text, "Local Medical & General Store");
     assert.ok(rows[0].distanceMeters <= 15);
     assert.equal(
       rows.filter((s) => s.source === "Serper" && !s.isKendra).length,
