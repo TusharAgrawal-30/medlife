@@ -174,7 +174,7 @@ export function pharmacyLinks(results: unknown[]) {
   });
 }
 export async function schemeSearch(term: string) {
-  const words = (text: string) =>
+  const words = (text: string): string[] =>
     text
       .normalize("NFKC")
       .toLowerCase()
@@ -182,33 +182,56 @@ export async function schemeSearch(term: string) {
   const terms = words(term);
   if (!terms.length) return [];
   const seen = new Set<string>();
-  const result = await request(
-    "myScheme discovery",
-    "https://google.serper.dev/search",
-    z.object({ organic: z.array(z.unknown()).default([]) }),
-    { "X-API-KEY": key(process.env.SERPER_API_KEY?.trim()) },
-    { q: "site:myscheme.gov.in/schemes/ health " + term, gl: "in", hl: "en" },
-  );
-  const matches = result.organic.flatMap((row) => {
-    const item = z
-      .object({ title: str.trim().min(1), link: https, snippet: str.nullish() })
-      .safeParse(row);
-    if (!item.success) return [];
-    const { title, link, snippet } = item.data;
-    const url = new URL(link);
-    if (
-      !["www.myscheme.gov.in", "myscheme.gov.in"].includes(url.host) ||
-      !/^\/schemes\/[^/]+\/?$/.test(url.pathname) ||
-      url.username ||
-      url.password
+  async function discover(query: string) {
+    const result = await request(
+      "myScheme discovery",
+      "https://google.serper.dev/search",
+      z.object({ organic: z.array(z.unknown()).default([]) }),
+      { "X-API-KEY": key(process.env.SERPER_API_KEY?.trim()) },
+      {
+        q: "site:myscheme.gov.in/schemes/ health " + query,
+        gl: "in",
+        hl: "en",
+      },
+    );
+    return result.organic.flatMap((row) => {
+      const item = z
+        .object({
+          title: str.trim().min(1),
+          link: https,
+          snippet: str.nullish(),
+        })
+        .safeParse(row);
+      if (!item.success) return [];
+      const { title, link, snippet } = item.data;
+      const url = new URL(link);
+      if (
+        !["www.myscheme.gov.in", "myscheme.gov.in"].includes(url.host) ||
+        !/^\/schemes\/[^/]+\/?$/.test(url.pathname) ||
+        url.username ||
+        url.password
+      )
+        return [];
+      const slug = url.pathname.split("/")[2];
+      const tokens = new Set(words([title, slug, snippet].join(" ")));
+      if (!terms.every((word) => tokens.has(word)) || seen.has(slug)) return [];
+      seen.add(slug);
+      return [{ title, link }];
+    });
+  }
+  const matches = await discover(term);
+  // Serper can omit full names when the query ends in a generic suffix.
+  // Shorten only the provider query. Keep the original terms for filtering.
+  const shorter = term.replace(/\s+(?:yojana|scheme)$/i, "");
+  if (
+    shorter !== term &&
+    terms.length >= 3 &&
+    !matches.some(({ title }) =>
+      terms.every((word) => words(title).includes(word)),
     )
-      return [];
-    const slug = url.pathname.split("/")[2];
-    const tokens = new Set(words([title, slug, snippet].join(" ")));
-    if (!terms.every((word) => tokens.has(word)) || seen.has(slug)) return [];
-    seen.add(slug);
-    return [{ title, link }];
-  });
+  ) {
+    matches.push(...(await discover(shorter)));
+  }
   // Full titles often include a trailing acronym. Other schemes may mention
   // them in passing, so only use description matches for broader topics.
   const phrase = terms.join(" ");

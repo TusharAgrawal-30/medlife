@@ -220,6 +220,42 @@ test("programme search isolates government pages", async (t) => {
     delete process.env.SERPER_API_KEY;
   }
 });
+test("programme fallback still checks every original word", async (t) => {
+  process.env.SERPER_API_KEY = "fixture";
+  try {
+    const queries: string[] = [];
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (_url: string, init: RequestInit) => {
+        queries.push(JSON.parse(String(init.body)).q);
+        return Response.json({
+          organic:
+            queries.length === 1
+              ? []
+              : [
+                  {
+                    title: "Janani Suraksha Yojana (JSY)",
+                    link: "https://www.myscheme.gov.in/schemes/jsy1",
+                  },
+                  {
+                    title: "Janani Suraksha",
+                    link: "https://www.myscheme.gov.in/schemes/other",
+                  },
+                ],
+        });
+      },
+    );
+    assert.deepEqual(
+      (await schemeSearch("Janani Suraksha Yojana")).map((r) => r.title),
+      ["Janani Suraksha Yojana (JSY)"],
+    );
+    assert.equal(queries.length, 2);
+    assert.match(queries[1], /Janani Suraksha$/);
+  } finally {
+    delete process.env.SERPER_API_KEY;
+  }
+});
 test("new records validate and modified or ambiguous formulations are excluded", () => {
   const rows = [...programmes, ...additionalMedicines];
   assert.equal(batch(rows).length, rows.length);
