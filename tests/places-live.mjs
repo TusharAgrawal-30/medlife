@@ -1,4 +1,4 @@
-// Opt-in production smoke test. Uses two Places requests and fixed public test data.
+// Opt-in production smoke test. Uses fixed public test data.
 import assert from "node:assert/strict";
 const base = new URL(process.env.TEST_URL);
 const endpoint = new URL("/api/pharmacies/nearby", base);
@@ -9,18 +9,18 @@ async function verify(name, url, init) {
   assert.ok(Array.isArray(data) && data.length && data.length <= 20);
   for (const place of data) {
     assert.ok(place.displayName.text.trim());
-    if (place.googleMapsUri)
-      assert.equal(new URL(place.googleMapsUri).protocol, "https:");
-    if (init)
-      assert.ok(
-        place.distanceKm != null &&
-          Number(place.distanceKm) >= 0 &&
-          Number(place.distanceKm) <= 5,
-      );
+    assert.equal(new URL(place.mapUri).origin, "https://www.openstreetmap.org");
+    assert.ok(place.source);
+    assert.ok(
+      place.distanceKm != null &&
+        Number(place.distanceKm) >= 0 &&
+        Number(place.distanceKm) <= 5,
+    );
   }
   console.log(name, data.length, "pharmacies");
 }
 await Promise.allSettled([
+  verify("City", endpoint.href + "?q=Bengaluru"),
   verify("PIN", endpoint.href + "?q=560001"),
   verify("Nearby", endpoint, {
     method: "POST",

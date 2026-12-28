@@ -221,7 +221,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
         <footer>
           <strong>MedLife</strong>
           <p>{footer.disclaimerText}</p>
-          <small>RxNorm · openFDA · Government portals · Google Maps</small>
+          <small>RxNorm · openFDA · Government portals · OpenStreetMap</small>
         </footer>
       </main>
     </div>

@@ -35,7 +35,6 @@ export async function stats() {
       [
         "Serper",
         "myScheme discovery",
-        "Google Maps",
         "data.gov.in",
         "RxNorm",
         "openFDA",
@@ -88,7 +87,6 @@ export async function stats() {
     trend,
     configured: [
       "SERPER_API_KEY",
-      "GOOGLE_MAPS_API_KEY",
       "OPENFDA_API_KEY",
       "DATA_GOV_API_KEY",
       "DATA_GOV_RESOURCE",

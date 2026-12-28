@@ -10,7 +10,6 @@ import { label, rx } from "../src/services/external";
 for (const key of [
   "DATABASE_URL",
   "NEXT_PUBLIC_SUPABASE_URL",
-  "GOOGLE_MAPS_API_KEY",
   "SERPER_API_KEY",
   "CRON_SECRET",
 ])
@@ -50,7 +49,7 @@ test("API validation, private access, missing credentials and CSRF", async () =>
     "admin/users": 503,
     "saved/medicines": 503,
     "availability?q=test": 503,
-    "pharmacies/nearby?q=test": 503,
+    "pharmacies/nearby": 400,
     cron: 403,
   })) {
     const result = await GET(
@@ -122,10 +121,8 @@ test("Postgres migration, empty catalogue, draft isolation and save ownership", 
   }
 });
 test("listing and pharmacy boundaries, data.gov response and provider errors", async (t) => {
-  const { places, listings, government } =
-    await import("../src/services/external");
+  const { listings, government } = await import("../src/services/external");
   process.env.SERPER_API_KEY = "test";
-  process.env.GOOGLE_MAPS_API_KEY = "test";
   process.env.DATA_GOV_API_KEY = "test";
   process.env.DATA_GOV_RESOURCE = "12345678-1234-4123-8123-123456789012";
   const mocked = t.mock.method(globalThis, "fetch", async () =>
@@ -139,17 +136,6 @@ test("listing and pharmacy boundaries, data.gov response and provider errors", a
   assert.deepEqual(await listings("test"), [
     { title: "Result", link: "https://www.1mg.com/" },
   ]);
-  mocked.mock.mockImplementation(async () =>
-    Response.json({
-      places: [
-        {
-          displayName: { text: "Fixture" },
-          googleMapsUri: "https://maps.google.com/",
-        },
-      ],
-    }),
-  );
-  assert.equal((await places("test")).length, 1);
   mocked.mock.mockImplementation(async () => Response.json({ records: [row] }));
   assert.deepEqual(await government(), [row]);
   mocked.mock.mockImplementation(async () =>
@@ -238,4 +224,28 @@ test("shop endpoint requires an allowlisted store and a product", async () => {
     );
     assert.equal(result.status, 400);
   }
+});
+
+test("keyless pharmacy search handles PIN, city aliases, GPS, and unknown areas", async () => {
+  const { places } = await import("../src/services/nearby");
+  const gps = await places("", { latitude: 12.97, longitude: 77.59 });
+  for (const shops of [
+    gps,
+    await places("560001"),
+    await places("Bengaluru"),
+    await places("Mumbai"),
+  ]) {
+    assert.ok(shops.length > 0 && shops.length <= 20);
+    assert.ok(shops.some((s) => s.source === "OpenStreetMap"));
+    assert.ok(
+      shops.every(
+        (s, i) =>
+          Number(s.distanceKm) <= 5 &&
+          (!i || Number(s.distanceKm) >= Number(shops[i - 1].distanceKm)),
+      ),
+    );
+  }
+  assert.deepEqual(await places(" Bangalore "), await places("bengaluru"));
+  assert.deepEqual(await places("constructor"), []);
+  assert.deepEqual(await places("", { latitude: 0, longitude: 0 }), []);
 });

@@ -27,12 +27,11 @@ Open [localhost](http://localhost:3000). The shell can run with empty credential
 | NEXT_PUBLIC_APP_URL | Exact browser origin without a trailing slash, e.g. `http://localhost:3000`. Writes enforce this origin. Use HTTPS in production. |
 | OPENFDA_API_KEY | Optional. Request a key through [openFDA authentication](https://open.fda.gov/apis/authentication/) and copy the issued key. |
 | SERPER_API_KEY | Create a [Serper](https://serper.dev/) account and copy the dashboard API key for product discovery. |
-| GOOGLE_MAPS_API_KEY | In [Google Cloud](https://console.cloud.google.com/) create a billing-enabled project, enable Places API (New), create a server key under Credentials, restrict to Places and your server egress where possible. Set quotas and billing alerts. |
 | DATA_GOV_API_KEY | Request access through [data.gov.in](https://www.data.gov.in/), then generate a key in the account dashboard. |
 | DATA_GOV_RESOURCE | UUID of an authorized API-enabled dataset. Sync accepts only the MedLife import shape. Leave unset until a compatible dataset or a reviewed field mapping is available. |
 | CRON_SECRET | Generate a dedicated secret with `openssl rand -hex 32`. Required only for scheduled sync. |
 
-[NIH RxNorm](https://lhncbc.nlm.nih.gov/RxNav/APIs/) uses no key. It returns US concepts, including clinical and branded drugs. Indian brand coverage varies. [openFDA](https://open.fda.gov/apis/drug/label/) is queried only for a reviewer-confirmed clinical RxCUI. Labels with ambiguous codes are withheld. Results from Serper are listings only. Places responses and coordinates are never stored in the database. Review Google attribution, terms and retention requirements before distributing the application.
+[NIH RxNorm](https://lhncbc.nlm.nih.gov/RxNav/APIs/) uses no key. It returns US concepts, including clinical and branded drugs. Indian brand coverage varies. [openFDA](https://open.fda.gov/apis/drug/label/) is queried only for a reviewer-confirmed clinical RxCUI. Labels with ambiguous codes are withheld. Results from Serper are listings only. Nearby search runs on the server using local files. GPS coordinates are never stored in the database.
 
 ### Database and first administrator
 
@@ -101,7 +100,7 @@ The database test uses an ephemeral PGlite instance on 127.0.0.1 port 35439. Lea
 
 ## Current limits
 
-The local limiter is process-scoped. Search terms can appear in browser URLs and infrastructure logs. Public medicine searches also query RxNorm after three characters. Pharmacy discovery opens Google Maps externally. Inventory is marked unknown after one hour. Data.gov sync reads up to 100 records and skips existing IDs. Price corrections require explicit review. There is no automatic PMBI feed, clinical matching engine, personalized eligibility decision or live stock contract. Hindi and Kannada cover directory navigation, selected labels and imported translations. Other screens include English. The UI supports a theme toggle during the current page session. ESLint 9 matches the installed Next plugins' peer ranges but is deprecated. Recheck support before release.
+The local limiter is process-scoped. Search terms can appear in browser URLs and infrastructure logs. Public medicine searches also query RxNorm after three characters. Pharmacy cards link to OpenStreetMap. Inventory is marked unknown after one hour. Data.gov sync reads up to 100 records and skips existing IDs. Price corrections require explicit review. There is no automatic PMBI feed, clinical matching engine, personalized eligibility decision or live stock contract. Hindi and Kannada cover directory navigation, selected labels and imported translations. Other screens include English. The UI supports a theme toggle during the current page session. ESLint 9 matches the installed Next plugins' peer ranges but is deprecated. Recheck support before release.
 
 ### Indian catalogue
 Run `npm run india` for validation. On a reviewed development database use `npm run india -- --apply` to publish missing source-linked entries. Existing IDs are skipped. Recheck labels and programme rules before release. Near matches are suggestions only. The search considers up to 2,000 published names for spelling corrections.
@@ -130,3 +129,11 @@ For Vercel, use the pooled DATABASE_URL as a production secret and set NEXT_PUBL
 - The stock demo uses `src/data/demo-inventory.ts`. It has fictional outlets and browser-only quantities. A reset or reload restores sample values. No sale or order is submitted.
 - Detail pages use the browser Translator API for scheme guidance and a pharmacist enquiry. Available languages depend on the browser and installed models. The original text stays visible.
 - Run `TEST_URL=http://127.0.0.1:3199 node tests/upgrades.mjs` against the local reference build for demo inventory, password mismatch, translation with a test model, and cross-record checks.
+
+### Nearby pharmacy data
+
+The API searches local snapshots within 5 km, sorted by straight-line distance. No Google key, external geocoder, or per-search provider call is required. City names use GeoNames coordinates. PIN searches estimate a centre from geotagged matches (median latitude and longitude), falling back to GeoNames postal data. Coverage, hours and positions can be incomplete or outdated. A listing does not establish stock.
+
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. The derived database in [data/pharmacies.json](data/pharmacies.json) is available under the same licence. Refresh with `node scripts/pharmacies.mjs` using a single India Overpass query or supply a saved Overpass JSON path.
+- [GeoNames](https://www.geonames.org/), CC BY 4.0. Rebuild the alias and median PIN index with `python3 scripts/locations.py cities5000.zip IN.zip` using [cities](https://download.geonames.org/export/dump/cities5000.zip) and [postal data](https://download.geonames.org/export/zip/IN.zip).
+- The existing Jan Aushadhi directory is generated by `node scripts/kendras.mjs` before builds. Run this once before unit tests on a fresh checkout.

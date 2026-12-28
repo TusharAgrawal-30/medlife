@@ -33,7 +33,7 @@ export function Nearby({ q }: { q: string }) {
   async function find(area: string) {
     const id = ++seq.current;
     setGps(null);
-    setManual({ area, shops: [], info: "Searching Google Maps…" });
+    setManual({ area, shops: [], info: "Searching the pharmacy directory…" });
     try {
       const shops: Shops = await api(
         "pharmacies/nearby?q=" + encodeURIComponent(area),
@@ -49,7 +49,7 @@ export function Nearby({ q }: { q: string }) {
         setManual({
           area,
           shops: [],
-          info: "Pharmacy search is unavailable. Use the Google Maps link or try again.",
+          info: "Pharmacy search is unavailable. Please try again.",
         });
     }
   }
@@ -84,9 +84,7 @@ export function Nearby({ q }: { q: string }) {
           });
           update(shops.length ? "" : "No pharmacies found within 5 km.", shops);
         } catch {
-          update(
-            "Nearby search is unavailable. Use the Google Maps link or search by PIN.",
-          );
+          update("Nearby search is unavailable. Search by city or PIN.");
         }
       },
       denied,
@@ -94,7 +92,7 @@ export function Nearby({ q }: { q: string }) {
     );
   }
   const result = gps ?? manual;
-  const area = gps ? "near me" : q || "near me";
+
   async function lookup() {
     const name = term.trim();
     if (!name) return;
@@ -124,37 +122,51 @@ export function Nearby({ q }: { q: string }) {
     <section className="nearby">
       <h2>Local pharmacies</h2>
       <p>
-        Google Maps receives your city, PIN or location when you search. Nearby
-        results cover up to 20 pharmacies within 5 km.
+        Find up to 20 pharmacies within 5 km of your location or an approximate
+        city or PIN centre. MedLife searches its own directory without sharing
+        your location with a map provider.
+      </p>
+      <p>
+        <small>
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            © OpenStreetMap contributors
+          </a>{" "}
+          · Jan Aushadhi directory ·{" "}
+          <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">
+            GeoNames
+          </a>
+        </small>
       </p>
       <div className="row">
         <button onClick={locate}>Use my location</button>
-        <a
-          href={
-            "https://www.google.com/maps/search/?api=1&query=" +
-            encodeURIComponent("pharmacy " + area)
-          }
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Open Google Maps ↗
-        </a>
       </div>
       <p role="status">{result?.info}</p>
       {!!result?.shops.length && (
         <>
           <h3>
-            Google Maps · {result.shops.length} pharmacies{" "}
-            {gps ? "near you" : "in " + result.area}
+            {result.shops.length}{" "}
+            {result.shops.length === 1 ? "pharmacy" : "pharmacies"}{" "}
+            {gps ? "near you" : "near " + result.area}
           </h3>
           <p>Call ahead to confirm stock and opening hours.</p>
           <div className="gridset directoryCards">
             {result.shops.map((s, i) => (
               <article key={i}>
                 <h3>{s.displayName.text}</h3>
-                <p>{s.formattedAddress}</p>
+                <small>
+                  {s.source}
+                  {s.updated && " · " + s.updated}
+                </small>
+                {s.formattedAddress && <p>{s.formattedAddress}</p>}
                 {s.distanceKm && (
-                  <small>{s.distanceKm} km · straight line</small>
+                  <small>
+                    {s.distanceKm} km ·{" "}
+                    {gps ? "straight line" : "from estimated centre"}
+                  </small>
                 )}
                 <div className="row">
                   {s.nationalPhoneNumber && (
@@ -166,13 +178,13 @@ export function Nearby({ q }: { q: string }) {
                       Call {s.nationalPhoneNumber}
                     </a>
                   )}
-                  {s.googleMapsUri && (
+                  {s.mapUri && (
                     <a
-                      href={s.googleMapsUri}
+                      href={s.mapUri}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Directions ↗
+                      View on map ↗
                     </a>
                   )}
                 </div>

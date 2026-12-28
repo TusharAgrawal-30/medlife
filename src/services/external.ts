@@ -42,35 +42,6 @@ async function request<T>(
         success = true;
         return result;
       }
-      if (action === "Google Maps" && response.status === 403) {
-        // Google ErrorInfo may include project metadata. Keep only its reason code.
-        const failure = z
-          .object({
-            error: z.object({
-              details: z.array(z.unknown()).default([]),
-              message: z.string().optional(),
-            }),
-          })
-          .safeParse(await response.json().catch(() => null));
-        if (failure.success) {
-          // Some denials only describe the problem in a message containing URLs.
-          const message = failure.data.error.message ?? "";
-          if (/\bbilling\b/i.test(message)) reason += " BILLING";
-          else if (/not authorized|restricted|blocked/i.test(message))
-            reason += " RESTRICTION";
-          else if (/not been used|disabled/i.test(message))
-            reason += " SERVICE_DISABLED";
-          for (const detail of failure.data.error.details) {
-            const info = z
-              .object({ reason: z.string().regex(/^[A-Z_]{3,70}$/) })
-              .safeParse(detail);
-            if (info.success) {
-              reason += " " + info.data.reason;
-              break;
-            }
-          }
-        }
-      }
       if (i === 1 || response.status < 500 || body) break;
       await new Promise((resolve) => setTimeout(resolve, 350));
     }
@@ -214,67 +185,7 @@ export async function schemeSearch(term: string) {
       : [];
   });
 }
-export async function places(
-  q: string,
-  coords?: { latitude: number; longitude: number },
-) {
-  const data = await request(
-    "Google Maps",
-    coords
-      ? "https://places.googleapis.com/v1/places:searchNearby"
-      : "https://places.googleapis.com/v1/places:searchText",
-    z.object({
-      places: z
-        .array(
-          z.object({
-            displayName: z.object({ text: str }),
-            formattedAddress: str.optional(),
-            nationalPhoneNumber: str.optional(),
-            googleMapsUri: https.optional(),
-            location: z
-              .object({ latitude: z.number(), longitude: z.number() })
-              .optional(),
-            regularOpeningHours: z
-              .object({ weekdayDescriptions: texts })
-              .optional(),
-          }),
-        )
-        .optional(),
-    }),
-    {
-      "X-Goog-Api-Key": key(process.env.GOOGLE_MAPS_API_KEY),
-      "X-Goog-FieldMask":
-        "places.location,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.googleMapsUri,places.regularOpeningHours.weekdayDescriptions",
-    },
-    coords
-      ? {
-          includedTypes: ["pharmacy", "drugstore"],
-          locationRestriction: { circle: { center: coords, radius: 5000 } },
-          rankPreference: "DISTANCE",
-          maxResultCount: 20,
-          regionCode: "IN",
-        }
-      : {
-          textQuery: "pharmacies in " + q + ", India",
-          includedType: "pharmacy",
-          strictTypeFiltering: true,
-          regionCode: "IN",
-        },
-  );
-  return (data.places ?? []).map(({ location, ...place }) => {
-    if (!coords || !location) return { ...place, distanceKm: null };
-    const rad = Math.PI / 180;
-    const a =
-      Math.sin(((location.latitude - coords.latitude) * rad) / 2) ** 2 +
-      Math.cos(coords.latitude * rad) *
-        Math.cos(location.latitude * rad) *
-        Math.sin(((location.longitude - coords.longitude) * rad) / 2) ** 2;
-    return {
-      ...place,
-      distanceKm: (12742 * Math.asin(Math.min(1, Math.sqrt(a)))).toFixed(1),
-    };
-  });
-}
+export { places } from "./nearby";
 export async function government() {
   const id = z.uuid().parse(key(process.env.DATA_GOV_RESOURCE));
   return (
