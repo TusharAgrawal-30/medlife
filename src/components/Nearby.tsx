@@ -2,7 +2,8 @@
 import { useState, useRef, useEffect } from "react";
 import { PharmacyLinks } from "./PharmacyLinks";
 import Link from "next/link";
-import type { places, listings } from "@/services/external";
+import type { places } from "@/services/nearby";
+import type { listings } from "@/services/external";
 import { api, useData } from "./api";
 import { DemoStock } from "./DemoStock";
 import { PharmacyResults } from "./PharmacyResults";
@@ -133,9 +134,10 @@ export function Nearby({ q }: { q: string }) {
       <h2>Local pharmacies</h2>
       <p>
         Find pharmacies within 5 km of your location or an approximate city or
-        PIN centre. OpenStreetMap loads the visible map area. Choosing
-        directions shares your starting point and destination with the FOSSGIS
-        routing service.
+        PIN centre. In areas with few local listings, Serper receives an
+        approximate search centre rounded to two decimal places. OpenStreetMap
+        loads the visible map area. Choosing directions shares your starting
+        point and destination with the FOSSGIS routing service.
       </p>
       <p>
         <small>
@@ -163,7 +165,10 @@ export function Nearby({ q }: { q: string }) {
             {result.shops.length === 1 ? "pharmacy" : "pharmacies"}{" "}
             {gps ? "near you" : "near " + result.area}
           </h3>
-          <p>Call ahead to confirm stock and opening hours.</p>
+          <p>
+            Green pins show local shops and purple pins show Jan Aushadhi
+            Kendras. Call ahead to confirm stock and hours.
+          </p>
           <PharmacyResults shops={result.shops} origin={gps?.origin} />
         </>
       )}

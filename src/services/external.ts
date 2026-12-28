@@ -185,7 +185,44 @@ export async function schemeSearch(term: string) {
       : [];
   });
 }
-export { places } from "./nearby";
+export async function localListings(ll: string) {
+  const result = await request(
+    "Serper",
+    "https://google.serper.dev/maps",
+    z.object({ places: z.array(z.unknown()) }),
+    { "X-API-KEY": key(process.env.SERPER_API_KEY?.trim()) },
+    { q: "pharmacy", ll, gl: "in", hl: "en" },
+  );
+  return result.places.flatMap((raw) => {
+    const item = z
+      .object({
+        title: str.trim().min(1),
+        latitude: z.number(),
+        longitude: z.number(),
+        address: str.nullish(),
+        phoneNumber: str.nullish(),
+        category: str.nullish(),
+      })
+      .safeParse(raw);
+    if (!item.success) return [];
+    const p = item.data;
+    if (
+      !/pharmac|chemist|medical store|drug store|medicals/i.test(
+        p.category || p.title,
+      )
+    )
+      return [];
+    return [
+      {
+        lat: p.latitude,
+        lon: p.longitude,
+        name: p.title,
+        address: p.address ?? undefined,
+        phone: p.phoneNumber ?? undefined,
+      },
+    ];
+  });
+}
 export async function government() {
   const id = z.uuid().parse(key(process.env.DATA_GOV_RESOURCE));
   return (

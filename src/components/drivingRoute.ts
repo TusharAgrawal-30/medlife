@@ -85,21 +85,32 @@ export function parseRoute(input: unknown) {
 }
 export type Route = ReturnType<typeof parseRoute>;
 
+export const modes = ["Driving", "Walking", "Cycling"] as const;
+export type Mode = (typeof modes)[number];
+const profiles = {
+  Driving: "car/route/v1/driving",
+  Walking: "foot/route/v1/walking",
+  Cycling: "bike/route/v1/cycling",
+};
 let nextRequest = 0;
-export async function drivingRoute(
+export async function getRoute(
+  mode: Mode,
   [lat, lon]: Point,
   shop: { lat: number; lon: number },
   signal: AbortSignal,
 ) {
   // Space user requests to the community server. Never request routes for every pin.
-  const wait = nextRequest - Date.now();
+  const wait = Math.max(0, nextRequest - Date.now());
+  nextRequest = Date.now() + wait + 1100;
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   signal.throwIfAborted();
-  nextRequest = Date.now() + 1100;
+
   const points =
     lon.toFixed(5) + "," + lat.toFixed(5) + ";" + shop.lon + "," + shop.lat;
   const response = await fetch(
-    "https://routing.openstreetmap.de/routed-car/route/v1/driving/" +
+    "https://routing.openstreetmap.de/routed-" +
+      profiles[mode] +
+      "/" +
       points +
       "?overview=full&geometries=geojson&steps=true",
     {

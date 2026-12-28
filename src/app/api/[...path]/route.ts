@@ -1,3 +1,4 @@
+import { places } from "@/services/nearby";
 import { destination, stores } from "@/services/shop";
 import { products, comparisons } from "@/services/products";
 import { nearName } from "@/services/match";
@@ -13,7 +14,6 @@ import {
   government,
   label,
   listings,
-  places,
   rx,
 } from "@/services/external";
 const limits = new Map<string, number>();

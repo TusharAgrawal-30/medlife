@@ -1,12 +1,18 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import type { places } from "@/services/nearby";
 import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "./pharmacy-map.css";
 type Shops = Awaited<ReturnType<typeof places>>;
-import { drivingRoute, type Route, type Point } from "./drivingRoute";
+import {
+  modes,
+  getRoute,
+  type Mode,
+  type Route,
+  type Point,
+} from "./drivingRoute";
 
 export function PharmacyResults({
   shops,
@@ -15,12 +21,53 @@ export function PharmacyResults({
   shops: Shops;
   origin?: Point;
 }) {
+  const [filter, setFilter] = useState("All");
+  const local = useMemo(() => shops.filter((s) => !s.isKendra), [shops]);
+  const kendras = useMemo(() => shops.filter((s) => s.isKendra), [shops]);
+  const groups = {
+    All: shops,
+    "Local pharmacies": local,
+    "Jan Aushadhi": kendras,
+  };
+  return (
+    <>
+      <div className="shopFilters" role="group" aria-label="Pharmacy type">
+        {Object.entries(groups).map(([name, rows]) => (
+          <button
+            key={name}
+            disabled={!rows.length}
+            aria-pressed={filter === name}
+            onClick={() => setFilter(name)}
+          >
+            {name} ({rows.length})
+          </button>
+        ))}
+      </div>
+      <ResultsMap
+        key={filter}
+        shops={groups[filter as keyof typeof groups]}
+        origin={origin}
+      />
+    </>
+  );
+}
+function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
   const [ready, setReady] = useState(false);
   const [limit, setLimit] = useState(20);
   const [selected, select] = useState(0);
   const [warning, warn] = useState("");
   const root = useRef<HTMLDivElement>(null);
-  const [route, setRoute] = useState<Route | null>(null);
+  const [routes, setRoutes] = useState<Partial<Record<Mode, Route | null>>>({});
+  const [mode, setMode] = useState<Mode>("Driving");
+  const route = routes[mode];
+  const startPoint = useRef<Point | null>(null);
+  const [comparing, setComparing] = useState(false);
+  function choose(name: Mode) {
+    const trip = routes[name];
+    if (!trip || !startPoint.current) return;
+    setMode(name);
+    controls.current?.draw(startPoint.current, selected, trip);
+  }
   const [status, setStatus] = useState("");
   const request = useRef<AbortController | null>(null);
   const controls = useRef<{
@@ -32,7 +79,9 @@ export function PharmacyResults({
   function clearRoute() {
     request.current?.abort();
     setStatus("");
-    setRoute(null);
+    setRoutes({});
+    setComparing(false);
+    startPoint.current = null;
     controls.current?.clear();
   }
   function directions(i: number) {
@@ -43,18 +92,30 @@ export function PharmacyResults({
     const { signal } = (request.current = new AbortController());
     async function show(start: Point) {
       if (signal.aborted) return;
-      setStatus("Finding a driving route…");
-      try {
-        const trip = await drivingRoute(start, shops[i], signal);
-        if (signal.aborted) return;
-        controls.current?.draw(start, i, trip);
-        setRoute(trip);
-        setStatus("");
-      } catch {
-        if (!signal.aborted)
-          setStatus(
-            "No driving route available. Try again or select another pharmacy.",
-          );
+      startPoint.current = start;
+      setStatus("");
+      setComparing(true);
+      let found = false;
+      await Promise.all(
+        modes.map(async (name) => {
+          try {
+            const trip = await getRoute(name, start, shops[i], signal);
+            if (signal.aborted) return;
+            setRoutes((prev) => ({ ...prev, [name]: trip }));
+            if (!found) {
+              found = true;
+              setMode(name);
+              controls.current?.draw(start, i, trip);
+            }
+          } catch {
+            if (!signal.aborted)
+              setRoutes((prev) => ({ ...prev, [name]: null }));
+          }
+        }),
+      );
+      if (!signal.aborted && !found) {
+        setComparing(false);
+        setStatus("No routes available. Try again or choose another pharmacy.");
       }
     }
     if (origin) return void show(origin);
@@ -99,7 +160,7 @@ export function PharmacyResults({
           title: s.displayName.text,
           alt: s.displayName.text,
           icon: L.divIcon({
-            className: "shopPin",
+            className: s.isKendra ? "shopPin kendraPin" : "shopPin",
             html: "<span>" + (i + 1) + "</span>",
             iconSize: [34, 34],
             iconAnchor: [17, 34],
@@ -156,6 +217,7 @@ export function PharmacyResults({
           if (!view.hasLayer(group)) group.addTo(view);
         },
         draw(start, i, trip) {
+          layers.clearLayers();
           view.closePopup();
           group.remove();
           const end = markers[i].getLatLng();
@@ -233,10 +295,12 @@ export function PharmacyResults({
               </>
             )}
             {route
-              ? "Driving route"
+              ? mode + " route"
               : "Select a numbered pin or zoom into a group"}
           </small>
-          <button onClick={reset}>{route ? "Clear route" : "Fit all"}</button>
+          <button onClick={reset}>
+            {comparing ? "Clear route" : "Fit all"}
+          </button>
         </div>
         <div
           ref={root}
@@ -260,30 +324,52 @@ export function PharmacyResults({
               {current.formattedAddress || current.source}
             </small>
           </div>
-          {!route && (
+          {!comparing && (
             <button disabled={!ready} onClick={() => directions(selected)}>
               Directions
             </button>
           )}
           {status && <small role="status">{status}</small>}
-          {route && (
+          {comparing && (
             <section className="routeSummary">
-              <strong>
-                {route.distance} by road · {route.time} estimated
-              </strong>
+              <div className="routeModes" role="group" aria-label="Travel mode">
+                {modes.map((name) => {
+                  const trip = routes[name];
+                  return (
+                    <button
+                      key={name}
+                      disabled={!trip}
+                      aria-pressed={!!trip && mode === name}
+                      onClick={() => choose(name)}
+                    >
+                      {name}
+                      <strong>
+                        {trip
+                          ? trip.time
+                          : trip === null
+                            ? "Unavailable"
+                            : "Finding…"}
+                      </strong>
+                      {trip?.distance}
+                    </button>
+                  );
+                })}
+              </div>
               <small>
-                Driving time excludes live traffic. Route by OSRM / FOSSGIS.
+                Estimated times exclude live traffic. Routes by OSRM / FOSSGIS.
               </small>
-              <details>
-                <summary>Driving directions</summary>
-                <ol>
-                  {route.steps.map((step, i) => (
-                    <li key={i}>
-                      {step.label} <b>{step.length}</b>
-                    </li>
-                  ))}
-                </ol>
-              </details>
+              {route && (
+                <details key={mode}>
+                  <summary>{mode} directions</summary>
+                  <ol>
+                    {route.steps.map((step, i) => (
+                      <li key={i}>
+                        {step.label} <b>{step.length}</b>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
             </section>
           )}
         </div>

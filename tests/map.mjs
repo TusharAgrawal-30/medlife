@@ -36,28 +36,52 @@ try {
     await pin.waitFor();
     await pin.click();
     const before = p.url();
-    const routing = p.waitForResponse((r) =>
-      r.url().startsWith("https://routing.openstreetmap.de/"),
+    const profiles = [
+      ["Driving", "car"],
+      ["Walking", "foot"],
+      ["Cycling", "bike"],
+    ];
+    const responses = profiles.map(([, profile]) =>
+      p.waitForResponse((r) =>
+        r
+          .url()
+          .startsWith(
+            "https://routing.openstreetmap.de/routed-" + profile + "/",
+          ),
+      ),
     );
     await p.locator(".mapChoice button").click();
-    const response = await routing;
-    assert.ok(response.ok(), String(response.status()));
-    assert.ok(
-      response
-        .url()
-        .includes("77.59000,12.97000;" + data[2].lon + "," + data[2].lat),
-    );
-    const trip = (await response.json()).routes[0];
-    await p.locator("path.drivingLine").waitFor();
-    const summary = await p.locator(".routeSummary strong").innerText();
-    assert.ok(summary.includes(Math.round(trip.distance) + " m"));
-    assert.ok(summary.includes(Math.ceil(trip.duration / 60) + " min"));
-    console.log(width, summary);
-    await p.getByText("Driving directions", { exact: true }).click();
-    assert.equal(
-      await p.locator(".routeSummary li").count(),
-      trip.legs[0].steps.length,
-    );
+    const results = await Promise.all(responses);
+    for (const [i, [mode]] of profiles.entries()) {
+      const response = results[i];
+      assert.ok(response.ok(), String(response.status()));
+      assert.ok(
+        response
+          .url()
+          .includes("77.59000,12.97000;" + data[2].lon + "," + data[2].lat),
+      );
+      const trip = (await response.json()).routes[0];
+      const button = p.locator(".routeModes button").nth(i);
+      await button.click();
+      const summary = await button.innerText();
+      assert.ok(
+        summary.includes(
+          trip.distance < 1000
+            ? Math.round(trip.distance) + " m"
+            : (trip.distance / 1000).toFixed(1) + " km",
+        ),
+      );
+      assert.ok(
+        summary.includes(Math.max(1, Math.ceil(trip.duration / 60)) + " min"),
+      );
+      console.log(width, summary.replaceAll("\n", " "));
+      assert.equal(await p.locator("path.drivingLine").count(), 1);
+      await p.getByText(mode + " directions", { exact: true }).click();
+      assert.equal(
+        await p.locator(".routeSummary li").count(),
+        trip.legs[0].steps.length,
+      );
+    }
     assert.equal(p.url(), before);
     assert.equal(p.context().pages().length, 1);
     await p.getByText("Clear route", { exact: true }).click();
@@ -71,7 +95,7 @@ try {
       .nth(3)
       .getByText("Directions", { exact: true })
       .click();
-    await p.getByText(/No driving route available/).waitFor();
+    await p.getByText(/No routes available/).waitFor();
     assert.equal(await p.locator(".routeSummary").count(), 0);
     await p.getByText(/Show more pharmacies/).click();
     assert.equal(

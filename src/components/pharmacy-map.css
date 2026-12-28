@@ -107,3 +107,45 @@
   white-space: nowrap;
   color: var(--brand);
 }
+.shopFilters,
+.routeModes {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.shopFilters button,
+.routeModes button {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+}
+.shopFilters button[aria-pressed="true"],
+.routeModes button[aria-pressed="true"] {
+  background: var(--brand);
+  color: var(--paper);
+}
+.routeModes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.routeModes button {
+  display: block;
+  padding: 10px 2px;
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.routeModes strong {
+  color: inherit;
+  font-size: clamp(14px, 2vw, 19px);
+  margin: 3px 0;
+}
+.shopPin.kendraPin {
+  background: #674595;
+}
+.kendraPin:before {
+  border-top-color: #674595;
+}

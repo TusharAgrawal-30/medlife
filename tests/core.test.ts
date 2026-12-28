@@ -291,3 +291,39 @@ test("driving route converts GeoJSON axes and rejects missing routes", async () 
   assert.equal(trip.distance, "860 m");
   assert.equal(trip.time, "2 min");
 });
+
+test("sparse areas merge local pharmacies, exclude distant shops and keep Kendras separate", async (t) => {
+  const { places } = await import("../src/services/nearby");
+  process.env.SERPER_API_KEY = "test";
+  try {
+    const calls = t.mock.method(globalThis, "fetch", async () =>
+      Response.json({
+        places: [
+          { title: "Example Pharmacy", latitude: 12.924, longitude: 77.499 },
+          { title: "Example Pharmacy", latitude: 12.924, longitude: 77.499 },
+          { title: "Far Pharmacy", latitude: 13, longitude: 78 },
+          {
+            title: "Cafe",
+            category: "Restaurant",
+            latitude: 12.924,
+            longitude: 77.499,
+          },
+        ],
+      }),
+    );
+    const rows = await places("", { latitude: 12.923, longitude: 77.499 });
+    assert.equal(calls.mock.callCount(), 1);
+    assert.equal(
+      rows.filter((s) => s.source === "Serper" && !s.isKendra).length,
+      1,
+    );
+    assert.ok(rows.some((s) => s.source === "OpenStreetMap" && !s.isKendra));
+    assert.ok(
+      rows
+        .filter((s) => s.source === "Jan Aushadhi directory")
+        .every((s) => s.isKendra),
+    );
+  } finally {
+    delete process.env.SERPER_API_KEY;
+  }
+});

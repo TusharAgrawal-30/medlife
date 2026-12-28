@@ -1,3 +1,4 @@
+import { localListings } from "./external";
 import { readFile } from "node:fs/promises";
 type Point = { lat: number; lon: number };
 type Shop = Point & {
@@ -60,6 +61,31 @@ function median(values: number[]) {
   values.sort((a, b) => a - b);
   return values[Math.floor(values.length / 2)];
 }
+const areaCache = new Map<string, { expires: number; shops: Shop[] }>();
+async function additionalShops(center: Point) {
+  if (
+    !process.env.SERPER_API_KEY ||
+    center.lat < 6 ||
+    center.lat > 38 ||
+    center.lon < 68 ||
+    center.lon > 98
+  )
+    return [];
+  const area =
+    "@" + center.lat.toFixed(2) + "," + center.lon.toFixed(2) + ",15z";
+  const saved = areaCache.get(area);
+  if (saved && saved.expires > Date.now()) return saved.shops;
+  try {
+    const shops = await localListings(area);
+    if (areaCache.size >= 250) areaCache.delete(areaCache.keys().next().value!);
+    areaCache.set(area, { shops, expires: Date.now() + 1800000 });
+    return shops;
+  } catch {
+    return [];
+  }
+}
+const kendra = (name: string) =>
+  /jan[\s-]*a[uw]?sh[ao]dhi|jan[\s-]*aushadhi|pmbjk/i.test(name);
 export async function places(
   q: string,
   coords?: { latitude: number; longitude: number },
@@ -85,7 +111,10 @@ export async function places(
         ? { lat: city[0], lon: city[1] }
         : null;
   if (!center) return [];
-  const matches = [];
+  const matches: {
+    s: Shop & { source: string; updated: string };
+    km: number;
+  }[] = [];
   for (const s of entries) {
     if (
       Math.abs(center.lat - s.lat) > 0.046 ||
@@ -94,6 +123,23 @@ export async function places(
       continue;
     const km = distance(center, s);
     if (km <= 5) matches.push({ s, km });
+  }
+  if (matches.filter(({ s, km }) => km <= 1.5 && !kendra(s.name)).length < 5) {
+    for (const shop of await additionalShops(center)) {
+      const km = distance(center, shop);
+      if (
+        km > 5 ||
+        matches.some(
+          ({ s }) =>
+            distance(s, shop) < 0.08 &&
+            (s.name.toLowerCase().replace(/[^a-z0-9]/g, "") ===
+              shop.name.toLowerCase().replace(/[^a-z0-9]/g, "") ||
+              (kendra(s.name) && kendra(shop.name))),
+        )
+      )
+        continue;
+      matches.push({ km, s: { ...shop, source: "Serper", updated: "" } });
+    }
   }
   const seen = new Set<string>();
   return matches
@@ -108,6 +154,7 @@ export async function places(
     .map(({ s, km }) => ({
       lat: s.lat,
       lon: s.lon,
+      isKendra: kendra(s.name),
       displayName: { text: s.name },
       formattedAddress: s.address,
       source: s.source,
