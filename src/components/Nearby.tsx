@@ -49,7 +49,7 @@ export function Nearby({ q }: { q: string }) {
         setManual({
           area,
           shops: [],
-          info: "Pharmacy search is unavailable. Open Google Maps below or try again.",
+          info: "Pharmacy search is unavailable. Use the Google Maps link or try again.",
         });
     }
   }
@@ -84,7 +84,9 @@ export function Nearby({ q }: { q: string }) {
           });
           update(shops.length ? "" : "No pharmacies found within 5 km.", shops);
         } catch {
-          update("Nearby search is unavailable. Try Google Maps below.");
+          update(
+            "Nearby search is unavailable. Use the Google Maps link or search by PIN.",
+          );
         }
       },
       denied,
@@ -132,11 +134,61 @@ export function Nearby({ q }: { q: string }) {
             "https://www.google.com/maps/search/?api=1&query=" +
             encodeURIComponent("pharmacy " + area)
           }
+          target="_blank"
+          rel="noopener noreferrer"
         >
           Open Google Maps ↗
         </a>
       </div>
       <p role="status">{result?.info}</p>
+      {!!result?.shops.length && (
+        <>
+          <h3>
+            Google Maps · {result.shops.length} pharmacies{" "}
+            {gps ? "near you" : "in " + result.area}
+          </h3>
+          <p>Call ahead to confirm stock and opening hours.</p>
+          <div className="gridset directoryCards">
+            {result.shops.map((s, i) => (
+              <article key={i}>
+                <h3>{s.displayName.text}</h3>
+                <p>{s.formattedAddress}</p>
+                {s.distanceKm && (
+                  <small>{s.distanceKm} km · straight line</small>
+                )}
+                <div className="row">
+                  {s.nationalPhoneNumber && (
+                    <a
+                      href={
+                        "tel:" + s.nationalPhoneNumber.replace(/[^+0-9]/g, "")
+                      }
+                    >
+                      Call {s.nationalPhoneNumber}
+                    </a>
+                  )}
+                  {s.googleMapsUri && (
+                    <a
+                      href={s.googleMapsUri}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Directions ↗
+                    </a>
+                  )}
+                </div>
+                {s.regularOpeningHours?.weekdayDescriptions?.length ? (
+                  <details>
+                    <summary>Opening hours</summary>
+                    {s.regularOpeningHours.weekdayDescriptions.map((d) => (
+                      <p key={d}>{d}</p>
+                    ))}
+                  </details>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </>
+      )}
       <section className="stock">
         <h3>Check a medicine</h3>
         {!busy && (
@@ -214,44 +266,6 @@ export function Nearby({ q }: { q: string }) {
             </p>
           ))}
         </section>
-      )}
-      {!!result?.shops.length && (
-        <>
-          <h3>Google Maps · {result.shops.length} pharmacies</h3>
-          <div className="gridset directoryCards">
-            {result.shops.map((s, i) => (
-              <article key={i}>
-                <h3>{s.displayName.text}</h3>
-                <p>{s.formattedAddress}</p>
-                {s.distanceKm && (
-                  <small>{s.distanceKm} km · straight line</small>
-                )}
-                <div className="row">
-                  {s.nationalPhoneNumber && (
-                    <a
-                      href={
-                        "tel:" + s.nationalPhoneNumber.replace(/[^+0-9]/g, "")
-                      }
-                    >
-                      Call {s.nationalPhoneNumber}
-                    </a>
-                  )}
-                  {s.googleMapsUri && (
-                    <a href={s.googleMapsUri}>Directions ↗</a>
-                  )}
-                </div>
-                {s.regularOpeningHours?.weekdayDescriptions?.length ? (
-                  <details>
-                    <summary>Opening hours</summary>
-                    {s.regularOpeningHours.weekdayDescriptions.map((d) => (
-                      <p key={d}>{d}</p>
-                    ))}
-                  </details>
-                ) : null}
-              </article>
-            ))}
-          </div>
-        </>
       )}
     </section>
   );
