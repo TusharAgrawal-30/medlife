@@ -27,13 +27,6 @@ try {
         },
       }),
     );
-    await p.route("**/api/availability?*", (r) =>
-      r.fulfill({
-        json: {
-          data: [{ title: "Test listing", link: "https://www.1mg.com/" }],
-        },
-      }),
-    );
   }
   await p.goto(
     (process.env.TEST_URL || "http://localhost:3000") + "/availability",
@@ -61,7 +54,8 @@ try {
     .getByText(/Dolo 650 Tablet/i)
     .first()
     .waitFor();
-  await p.getByText(/Online listings · stock unconfirmed/).waitFor();
+  await p.locator(".shopGrid button").first().waitFor();
+  assert.equal(await p.locator(".shopGrid button").count(), 4);
   await p.getByText("Use my location", { exact: true }).click();
   await p.locator(".nearby .directoryCards article").first().waitFor();
   assert.ok(
@@ -70,7 +64,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     "Scan, Indian search, pharmacy cards and listings passed",
-    live ? "live" : "mock Places and Serper",
+    live ? "live" : "mock location results",
   );
 } finally {
   await browser.close();

@@ -724,11 +724,15 @@ fieldset button[aria-pressed="true"] {
 .medicineProfile li {padding-block:.6rem;border-bottom:1px solid var(--line);}
 .medicineProfile ul {list-style:none;padding:0;margin-bottom:1rem;}
 .shopGrid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:.7rem;}
-.shopGrid a {background:var(--mint);color:var(--ink);border-radius:12px;padding:1rem;font-weight:650;}
-.shopGrid a:hover {text-decoration:underline;}
+.shopGrid button {background:var(--mint);color:var(--ink);border-radius:12px;padding:1rem;font-weight:650;}
+.shopGrid button:hover {text-decoration:underline;}
 .shopLinks {margin-bottom:1.5rem;overflow-wrap:anywhere;}
 
 .stockDemo { margin-block: 2rem; padding: clamp(1rem, 3vw, 2rem); border: 1px solid currentColor; border-radius: 1rem; }
 .stockDemo summary { font-size: 1.15rem; font-weight: 700; cursor: pointer; }
 .stockDemo select { max-width: 100%; }
 .stockDemo .gridset { margin-block: 1rem; }
+
+.shopChoice {margin-top:1rem;border:1px solid var(--line);padding:1rem;border-radius:12px;min-width:0}
+.shopChoice button {float:right}
+.shopChoice select {width:100%;max-width:100%;min-width:0}

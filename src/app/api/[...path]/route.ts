@@ -1,6 +1,6 @@
 import { places } from "@/services/nearby";
-import { destination, stores } from "@/services/shop";
-import { products, comparisons } from "@/services/products";
+import { storeMatches, stores } from "@/services/shop";
+import { products, comparisons, scanLabels } from "@/services/products";
 import { nearName } from "@/services/match";
 import { cachedLabel } from "@/services/cache";
 import { NextRequest } from "next/server";
@@ -99,27 +99,17 @@ async function dispatch(req: NextRequest) {
   if (path === "shop" && get) {
     const domain = url.searchParams.get("shop") ?? "";
     if (!q || !Object.hasOwn(stores, domain)) throw new SyntaxError();
-    // A brand-only search can rank the actual pack above store category pages.
-    const results = await listings(q, domain).catch(() => null);
-    let location = destination(domain, q, results ?? []);
-    if (
-      results &&
-      location.startsWith("https://www.google.com/") &&
-      /tablet$/i.test(q)
-    ) {
-      const more = await listings(q).catch(() => []);
-      location = destination(domain, q, more);
-    }
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: location,
-        "Cache-Control": "private, no-store",
-        "Referrer-Policy": "no-referrer",
-      },
-    });
+    const results = await listings(q, domain);
+    const matches = storeMatches(domain, q, results);
+    if (matches.length || !/[0-9]/.test(q)) return matches;
+    const more = await listings(
+      / tablets?$/i.test(q) ? q.replace(/ tablets?$/i, "") : q + " tablet",
+      domain,
+    );
+    return storeMatches(domain, q, more);
   }
   if (path === "availability" && get && q) return listings(q);
+  if (path === "india/labels" && get) return scanLabels();
   if (path === "india/compare" && get)
     return comparisons(
       q,
@@ -127,6 +117,7 @@ async function dispatch(req: NextRequest) {
       manufacturer,
       sort,
       url.searchParams.get("checked") === "1",
+      url.searchParams.get("pairs") === "1",
     );
   if (path === "india/products" && get) {
     try {

@@ -5,21 +5,25 @@ export const stores = {
   "netmeds.com": "Netmeds",
 };
 
-export function destination(
-  domain: string,
-  name: string,
-  results: { link: string; title: string }[],
-) {
-  if (!Object.hasOwn(stores, domain)) throw new Error("Unknown pharmacy");
-  const normalize = (value: string) =>
-    value
-      .toLowerCase()
-      .replace(/(\d)\s*(mg|mcg)\b/g, "$1 $2")
-      .replace(/[^a-z0-9.]+/g, " ")
-      .trim();
+type Listing = { link: string; title: string };
+function normalize(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/(\d)\s*(mg|mcg|ml|gm|g)\b/g, "$1 $2")
+    .replace(/[^a-z0-9.]+/g, " ")
+    .trim();
+}
+export function storeMatches(domain: string, name: string, results: Listing[]) {
+  if (!Object.hasOwn(stores, domain)) throw Error("Unknown pharmacy");
   const wanted = normalize(name).replace(/ tablets?$/, "");
-  for (const { link, title } of results) {
-    const u = new URL(link);
+  if (!wanted) return [];
+  return results.flatMap(({ link, title }) => {
+    let u: URL;
+    try {
+      u = new URL(link);
+    } catch {
+      return [];
+    }
     if (
       u.protocol !== "https:" ||
       u.hostname.replace(/^www\./, "") !== domain ||
@@ -30,24 +34,30 @@ export function destination(
         u.pathname,
       )
     )
-      continue;
+      return [];
     const label = normalize(title).replace(/^(buy|order) /, "");
-    if (!wanted || !label.startsWith(wanted)) continue;
-    const rest = label.slice(wanted.length);
     if (
-      !/^(?: mg)? (?:tablets?|strip of \d+ tablets?)\b/.test(rest) ||
-      /\b(sr|er|cr|xr|mr|xl|dt|plus|forte|extended|sustained|dispersible)\b/.test(
-        rest,
+      !/\d/.test(wanted) &&
+      !/ tablets?$/i.test(name) &&
+      !/\b(tablets?|capsules?|syrup|injection|cream|gel|suspension|drops|ointment|inhaler|solution|powder|spray|lotion|sachet|strip|mg|ml|mcg)\b/.test(
+        label,
       )
     )
-      continue;
-    if (!/\d/.test(wanted) && /^ (mg|mcg) /.test(rest)) continue;
-    if (!/ tablets?$/.test(normalize(name))) continue;
+      return [];
+    if (!label.startsWith(wanted) || !/^($| )/.test(label.slice(wanted.length)))
+      return [];
+    const rest = label.slice(wanted.length);
+    // Keep the requested strength, unit and release form together.
+    if (/\d/.test(wanted) || / tablets?$/i.test(name)) {
+      if (
+        !/^(?: mg)? (?:tablets?|strip of \d+ tablets?)\b/.test(rest) ||
+        /\b(sr|er|cr|xr|mr|xl|dt|plus|forte|extended|sustained|dispersible|modified|controlled|prolonged)\b/.test(
+          rest,
+        )
+      )
+        return [];
+    }
     u.searchParams.delete("srsltid");
-    return u.href;
-  }
-  return (
-    "https://www.google.com/search?" +
-    new URLSearchParams({ q: "site:" + domain + " " + name })
-  );
+    return [{ link: u.href, title }];
+  });
 }

@@ -448,7 +448,7 @@ export function Directory({
     med = type === "medicines",
     scheme = type === "schemes";
   const categories = useData<{ category: string }[]>(
-    med || scheme ? type + "/categories" : "",
+    (med && !alternatives) || scheme ? type + "/categories" : "",
   );
   const concepts = useData<Awaited<ReturnType<typeof rx>>>(
     med && !alternatives && q.length > 2
@@ -560,7 +560,7 @@ export function Directory({
       )}
       {!med && !scheme && <Nearby q={q} />}
       {!med && <Kendras key={"kendras:" + q} initial={scheme ? "" : q} />}
-      {med && (
+      {med && !alternatives && (
         <p>
           <Link href="/schemes/in-pmbjp#kendras">
             Find a Jan Aushadhi Kendra →
@@ -606,7 +606,7 @@ export function Directory({
           </div>
         </details>
       )}
-      {(med || scheme) && (q || !!categories.data?.length) && (
+      {!alternatives && (med || scheme) && (q || !!categories.data?.length) && (
         <section aria-live="polite">
           <h2>
             {q
@@ -620,12 +620,16 @@ export function Directory({
           <Results key={path} path={path} compare={alternatives} />
         </section>
       )}
-      {med && (!q || q.trim().length >= 2) && !filters.category && (
-        <Products
-          key={path}
-          path={"india/compare?" + new URLSearchParams(filters)}
-        />
-      )}
+      {alternatives && q && <ComparisonResults key={q} q={q} />}
+      {med &&
+        !alternatives &&
+        (!q || q.trim().length >= 2) &&
+        !filters.category && (
+          <Products
+            key={path}
+            path={"india/compare?" + new URLSearchParams(filters)}
+          />
+        )}
       {alternatives && !q && <Steps />}
       {med && !alternatives && !q && (
         <section className="resources">
@@ -813,6 +817,69 @@ export function Products({ path }: { path: string }) {
             </div>
           )}
         </>
+      )}
+    </section>
+  );
+}
+
+function ComparisonResults({ q }: { q: string }) {
+  const [page, setPage] = useState(1);
+  const { data, status } = useData<{ items: Comparison[]; count: number }>(
+    q.length < 2
+      ? ""
+      : "india/compare?pairs=1&page=" + page + "&q=" + encodeURIComponent(q),
+  );
+  if (q.length < 2) return <p>Enter at least two letters.</p>;
+  return (
+    <section aria-live="polite">
+      <h2>Alternatives for “{q}”</h2>
+      {status}
+      {data?.count === 0 && (
+        <p>
+          No matching tablet comparison. Check the spelling and strength or try
+          the active ingredient.
+        </p>
+      )}
+      {!!data?.count && (
+        <p>
+          These tablets share a listed ingredient and strength. Confirm the
+          formulation and suitability with a pharmacist before switching.
+        </p>
+      )}
+      {data?.items.map(({ row, other }) => (
+        <article className="tile" key={row[0]}>
+          <h3>{row[1]} · Tablet</h3>
+          <p>
+            <strong>{row[0]}</strong> · {row[2]}
+          </p>
+          <details open={data.items.length === 1}>
+            <summary>
+              Compare {other.length} other{" "}
+              {other.length === 1 ? "brand" : "brands"}
+            </summary>
+            <ul>
+              {other.map(([brand, , maker]) => (
+                <li key={brand}>
+                  <strong>{brand}</strong> · {maker}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </article>
+      ))}
+      {data && data.count > 12 && (
+        <div className="row">
+          <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </button>
+          {page} / {Math.ceil(data.count / 12)}
+          <button
+            disabled={page * 12 >= data.count}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </button>
+        </div>
       )}
     </section>
   );

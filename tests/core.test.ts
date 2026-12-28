@@ -199,21 +199,34 @@ test("new records validate and modified or ambiguous formulations are excluded",
   );
 });
 
-import { stores, destination } from "../src/services/shop";
+import { stores, storeMatches } from "../src/services/shop";
 test("pharmacy lookup retains the selected product and rejects other strengths or hosts", () => {
   for (const domain of Object.keys(stores)) {
     const link = "https://" + domain + "/otc/crocin-650";
     const name = "Crocin 650 Tablet";
     const title = "Buy Crocin 650mg Tablet online";
-    assert.equal(destination(domain, name, [{ link, title }]), link);
-    const fallback = new URL(
-      destination(domain, name, [
+    assert.equal(storeMatches(domain, name, [{ link, title }])[0]?.link, link);
+    assert.deepEqual(
+      storeMatches(domain, name, [
         { link, title: "Crocin 500mg Tablet" },
         { link: "https://example.org/otc/test", title },
         { link, title: "Crocin 650mg Tablet SR" },
       ]),
+      [],
     );
-    assert.equal(fallback.searchParams.get("q"), "site:" + domain + " " + name);
+    assert.equal(
+      storeMatches(domain, "dolo", [
+        { link, title: "Buy Dolo-650 Tablet" },
+        { link: link + "-2", title: "Dolo 500mg Tablet" },
+      ]).length,
+      2,
+    );
+    assert.equal(
+      storeMatches(domain, "Dolo 650", [
+        { link, title: "DOLO 650MG TABLET 15'S" },
+      ]).length,
+      1,
+    );
   }
 });
 
@@ -326,4 +339,21 @@ test("sparse areas merge local pharmacies, exclude distant shops and keep Kendra
   } finally {
     delete process.env.SERPER_API_KEY;
   }
+});
+
+import { scanOptions } from "../src/services/scan";
+test("scanner discards noise and low-confidence labels", () => {
+  const vocabulary = new Set(["dolo650", "dolo500"]);
+  const lines = [
+    "BEVOIL Ee 2 mre &",
+    "ABD ESCA 7 om i TAS |",
+    "Ty re MN a een ve p",
+    "EE PCs fer spi sage Bam SO anton be 2",
+    "Dolo 650",
+    "DOLO-650",
+  ].map((text) => ({ text, confidence: 95 }));
+  assert.deepEqual(
+    scanOptions([...lines, { text: "Dolo 500", confidence: 30 }], vocabulary),
+    ["Dolo 650"],
+  );
 });

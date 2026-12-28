@@ -1,3 +1,4 @@
+import { labelKey } from "./scan";
 import rx from "./rx-tablets.json";
 import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
@@ -114,6 +115,7 @@ export async function comparisons(
   manufacturer = "",
   sort = "asc",
   checkedOnly = false,
+  pairsOnly = false,
 ) {
   const rows = await directory();
   if (!groups) {
@@ -142,7 +144,27 @@ export async function comparisons(
     );
     groups = map;
   }
-  const term = key(query);
+  const term = key(query) === "citrizine" ? "cetirizine" : key(query);
+  if (pairsOnly && term) {
+    const best = new Map<string, Product>();
+    for (const row of comparable ?? []) {
+      const brand = key(row[0]);
+      if (!brand.startsWith(term) && !key(row[1]).startsWith(term)) continue;
+      const k = tabletKey(row)!;
+      if (!best.has(k) || brand === term || brand === term + "tablet")
+        best.set(k, row);
+    }
+    const items = [...best.values()]
+      .slice((page - 1) * 12, page * 12)
+      .map((row) => ({
+        row,
+        other: groups!
+          .get(tabletKey(row)!)!
+          .filter((x) => x[0] !== row[0])
+          .slice(0, 6),
+      }));
+    return { items, count: best.size };
+  }
   const featured = checkedOnly
     ? checked.filter(
         ([brand, generic]) =>
@@ -186,4 +208,15 @@ export async function comparisons(
       return { row, rx: code(row), other: other ?? [] };
     }),
   };
+}
+
+let labels: string[] | undefined;
+export async function scanLabels() {
+  if (labels) return labels;
+  const names = new Set<string>();
+  for (const { row } of await directory()) {
+    const text = labelKey(row[0]);
+    if (/^[a-z]{3,}[a-z0-9.]*$/.test(text)) names.add(text);
+  }
+  return (labels = Array.from(names));
 }

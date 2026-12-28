@@ -1,6 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { scanOptions } from "@/services/scan";
 import { Camera } from "lucide-react";
+import { api } from "./api";
+let vocabulary: Set<string> | undefined;
+async function names(): Promise<Set<string>> {
+  return (vocabulary ??= new Set<string>(await api("india/labels")));
+}
 
 export function ScanPack({
   choose,
@@ -87,20 +93,21 @@ export function ScanPack({
         workerBlobURL: false,
       });
       try {
-        const { data } = await worker.recognize(file);
-        const options = [
-          ...new Set(
-            data.text
-              .split(/\n/)
-              .map((s) => s.trim())
-              .filter((s) => /[A-Za-z]{3}/.test(s) && s.length <= 120),
+        const [{ data }, labels] = await Promise.all([
+          worker.recognize(file, {}, { blocks: true }),
+          names(),
+        ]);
+        const options = scanOptions(
+          (data.blocks ?? []).flatMap((block) =>
+            block.paragraphs.flatMap((p) => p.lines),
           ),
-        ].slice(0, 10);
+          labels,
+        );
         setLines(options);
         setNote(
           options.length
             ? "Choose the medicine name. Check the spelling, strength and form against the pack before searching."
-            : "No clear text. Try a close-up in good light or type the name.",
+            : "No clear medicine match. Crop the photo to the name and strength, avoid glare, or type the name.",
         );
       } finally {
         await worker.terminate();

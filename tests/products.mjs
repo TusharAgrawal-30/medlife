@@ -30,7 +30,11 @@ try {
     await page.goto(base + path);
     await page
       .getByText(
-        path === "/schemes" ? /Janani Suraksha Yojana/ : /Indian medicines\s*·/,
+        path.startsWith("/alternatives")
+          ? /Compare \d+ other brand/
+          : path === "/schemes"
+            ? /Janani Suraksha Yojana/
+            : /Indian medicines\s*·/,
       )
       .first()
       .waitFor({ timeout: 10000 });

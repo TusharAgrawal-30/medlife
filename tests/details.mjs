@@ -17,13 +17,12 @@ try {
     .getByText("Sanofi India Ltd")
     .waitFor();
   assert.equal(new URL(page.url()).origin, base);
-  const shops = page.locator(".shopGrid a");
+  const shops = page.locator(".shopGrid button");
   assert.equal(await shops.count(), 4);
-  for (const link of await shops.all()) {
-    assert.equal(await link.getAttribute("target"), "_blank");
-    const url = new URL(await link.getAttribute("href"), base);
-    assert.match(url.searchParams.get("q"), /Allegra 120/);
-  }
+  assert.match(
+    await page.locator(".shopLinks strong").first().innerText(),
+    /Allegra 120/,
+  );
   const source = page.getByRole("link", { name: /Open full page on Tata 1mg/ });
   assert.equal(await source.getAttribute("target"), "_blank");
   assert.ok((await page.locator(".medicineProfile li").count()) > 0);
