@@ -357,3 +357,41 @@ test("scanner discards noise and low-confidence labels", () => {
     ["Dolo 650"],
   );
 });
+
+import { packMatches } from "../src/services/scan";
+test("pack recognition separates brand strength from unrelated pack numbers", () => {
+  const labels = new Set([
+    "dolo650",
+    "dolo500",
+    "allegra120mg",
+    "brand05",
+    "brand0.5",
+  ]);
+  const read = (text: string, confirm = false) =>
+    packMatches(
+      text
+        .split("|")
+        .map((line) => ({
+          words: line.split(" ").map((text) => ({ text, confidence: 90 })),
+        })),
+      labels,
+      confirm,
+    );
+  assert.deepEqual(read("IP Dolo-650® |Dolo-650"), ["Dolo-650"]);
+  assert.deepEqual(read("Brand 0.5mg"), ["Brand 0.5"]);
+  assert.deepEqual(read("Dolo 650|Dolo 500"), ["Dolo 650", "Dolo 500"]);
+  assert.deepEqual(read("Allegra|120 mc"), []);
+  assert.deepEqual(read("Allegra|120 mc", true), ["Allegra 120"]);
+  for (const text of [
+    "Dolo 650 SR",
+    "Dolo 650mcg",
+    "Dolo 650|500 mg",
+    "Dolo 650/10",
+    "Dolo 650|Injection",
+    "Allegra|120 TABLETS",
+    "Dolo 650 mg/5ml",
+    "Dolo 650 mcg",
+    "Dolo",
+  ])
+    assert.deepEqual(read(text, true), []);
+});

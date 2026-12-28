@@ -31,3 +31,70 @@ export function scanOptions(
   }
   return options;
 }
+
+type Word = {
+  text: string;
+  confidence: number;
+  bbox?: { y0: number; y1: number };
+};
+export function packMatches(
+  lines: { words: Word[] }[],
+  labels: Set<string>,
+  confirm = false,
+) {
+  const found = new Map<string, string>();
+  const brands = new Set<string>();
+  const doses = new Set<string>();
+  const text = lines
+    .flatMap((l) =>
+      l.words.filter((w) => w.confidence >= 50).map((w) => w.text),
+    )
+    .join(" ");
+  if (
+    /\b(?:sr|cr|xr|er|mr|xl|dr|mcg|ml|plus|forte|retard|injection|syrup|suspension|capsules?)\b|\d(?:mg)?\s*[+/]\s*\d|\d\s*(?:mcg|ml|µg|%)|\d\s*mg\s*\//i.test(text)
+  )
+    return [];
+  function add(name: string) {
+    const id = labelKey(name).replace(/(\d)mg$/, "$1");
+    if (labels.has(id) || labels.has(id + "mg"))
+      found.set(id, name.replace(/\s*mg$/i, ""));
+  }
+  for (const line of lines) {
+    const words = line.words.map((w) => ({
+      ...w,
+      text: w.text.replace(/[®™"':”“]/g, "").trim(),
+    }));
+    for (let i = 0; i < words.length; i++) {
+      const { text, confidence } = words[i];
+      if (!(confidence >= 70)) continue;
+      const next = words[i + 1];
+      if (/^[a-z]{3,}-?\d+(?:\.\d+)?(?:mg)?$/i.test(text)) add(text);
+      if (/^[a-z]{3,}$/i.test(text)) {
+        const box = words[i].bbox;
+        if (!box || box.y1 - box.y0 >= 38) brands.add(text);
+        if (
+          next?.confidence >= 70 &&
+          /^\d+(?:\.\d+)?(?:mg)?$/i.test(next.text) &&
+          !/^(?:mcg|ml|g|mg\/|%)$/i.test(words[i + 2]?.text ?? "") &&
+          !/^tablets$/i.test(words[i + 2]?.text ?? "")
+        )
+          add(text + " " + next.text);
+      }
+      if (
+        /^\d+(?:\.\d+)?mg$/i.test(text) ||
+        (/^\d+(?:\.\d+)?$/.test(text) &&
+          next?.confidence >= 50 &&
+          (confirm ? /^m[cg]$/i : /^mg$/i).test(next.text))
+      )
+        doses.add(text.replace(/mg$/i, ""));
+    }
+  }
+  // A separate strength panel must carry its own unit. Never use pack counts.
+  if (confirm && !found.size && doses.size === 1)
+    for (const brand of brands) add(brand + " " + [...doses][0]);
+  return [...found.values()].filter(
+    (name) =>
+      !doses.size ||
+      (doses.size === 1 && doses.has(name.match(/\d+(?:\.\d+)?$/)?.[0] ?? "")),
+  );
+}

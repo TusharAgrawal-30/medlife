@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { scanOptions } from "@/services/scan";
+import { labelKey } from "@/services/scan";
+import { readPack } from "./readPack";
+type Product = [string, string, string];
+type Match = { row: Product; other: Product[] };
 import { Camera } from "lucide-react";
 import { api } from "./api";
 let vocabulary: Set<string> | undefined;
@@ -12,9 +15,16 @@ export function ScanPack({
   choose,
   startLive = false,
 }: {
-  choose: (value: string) => void;
+  choose?: (value: string) => void;
   startLive?: boolean;
 }) {
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -77,8 +87,49 @@ export function ScanPack({
     setMode("review");
     setNote("Check that the text is in focus.");
   }
+  const [match, setMatch] = useState<Match>();
+  async function lookup(name: string) {
+    setBusy(true);
+    setLines([]);
+    if (!active.current) return;
+    setNote("Checking the Indian medicine directory…");
+    try {
+      const { items }: { items: Match[] } = await api(
+        "india/compare?q=" + encodeURIComponent(name),
+      );
+      const id = labelKey(name).replace(/(\d)mg$/, "$1");
+      const exact = items.filter(
+        ({ row }) =>
+          labelKey(row[0]).replace(/(\d)mg$/, "$1") === id &&
+          / Tablet$/i.test(row[0]) &&
+          /\d/.test(id) &&
+          row[1]
+            .toLowerCase()
+            .replace(/ /g, "")
+            .endsWith("(" + id.match(/\d+(?:\.\d+)?$/)?.[0] + "mg)") &&
+          !row[1].includes("+"),
+      );
+      const unique = new Map(exact.map((m) => [JSON.stringify(m.row), m]));
+      if (unique.size !== 1) {
+        setNote(
+          "Could not confirm one tablet strength. Check the pack and type the full name and strength.",
+        );
+        return;
+      }
+      setMatch(exact[0]);
+      if (active.current) choose?.(name);
+      setNote(
+        "Possible match. Check the name, strength and form against your pack.",
+      );
+    } catch {
+      setNote("Directory unavailable. Try again shortly.");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function scan(file: File | HTMLCanvasElement) {
     setLines([]);
+    setMatch(undefined);
     if (file instanceof File && file.size > 15 * 1024 * 1024)
       return setNote("Please use a photo smaller than 15 MB.");
     setBusy(true);
@@ -93,20 +144,16 @@ export function ScanPack({
         workerBlobURL: false,
       });
       try {
-        const [{ data }, labels] = await Promise.all([
-          worker.recognize(file, {}, { blocks: true }),
-          names(),
-        ]);
-        const options = scanOptions(
-          (data.blocks ?? []).flatMap((block) =>
-            block.paragraphs.flatMap((p) => p.lines),
-          ),
-          labels,
+        const { matches: options, automatic } = await readPack(
+          worker,
+          file,
+          await names(),
         );
+        if (automatic) return await lookup(options[0]);
         setLines(options);
         setNote(
           options.length
-            ? "Choose the medicine name. Check the spelling, strength and form against the pack before searching."
+            ? "Confirm only if the brand and strength below match your tablet pack in milligrams (mg)."
             : "No clear medicine match. Crop the photo to the name and strength, avoid glare, or type the name.",
         );
       } finally {
@@ -157,6 +204,7 @@ export function ScanPack({
               disabled={busy}
               onClick={() => {
                 setLines([]);
+                setMatch(undefined);
                 setNote("Starting camera…");
                 setMode("live");
               }}
@@ -216,23 +264,42 @@ export function ScanPack({
         )}
       </div>
       <small>
-        Photograph the printed English name only. The photo stays on your
-        device.
+        Frame the English brand and strength together. Tilt shiny strips away
+        from glare. Photos stay on this device. MedLife looks up the matched
+        name and strength.
       </small>
       <div role="status">{note}</div>
+      {match && (
+        <article className="tile">
+          <h3>{match.row[0]}</h3>
+          <p>
+            {match.row[1]} · {match.row[2]}
+          </p>
+          <details open>
+            <summary>Generic alternatives</summary>
+            <p>
+              Ask a pharmacist before switching. These listings compare
+              ingredient, strength and tablet form.
+            </p>
+            {match.other.length ? (
+              <ul>
+                {match.other.map(([brand, composition, maker], i) => (
+                  <li key={brand + i}>
+                    <strong>{brand}</strong> · {composition} · {maker}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No matching alternatives in the directory.</p>
+            )}
+          </details>
+        </article>
+      )}
       {lines.length > 0 && (
         <div className="row">
           {lines.map((line) => (
-            <button
-              key={line}
-              type="button"
-              onClick={() => {
-                choose(line);
-                setLines([]);
-                setNote("Check the name and strength against your pack.");
-              }}
-            >
-              {line}
+            <button key={line} type="button" onClick={() => void lookup(line)}>
+              {line} mg
             </button>
           ))}
         </div>

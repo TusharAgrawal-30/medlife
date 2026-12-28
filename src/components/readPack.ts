@@ -1,0 +1,62 @@
+import type { Worker, Line } from "tesseract.js";
+import { packMatches } from "@/services/scan";
+
+export async function readPack(
+  worker: Worker,
+  file: File | HTMLCanvasElement,
+  labels: Set<string>,
+) {
+  const image = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1050 / image.width, 1450 / image.height, 2);
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  const original = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const lines: Line[] = [];
+  const { PSM } = await import("tesseract.js");
+  await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+  for (const pass of ["original", "colour", "light", "sideways"]) {
+    if (pass === "colour" || pass === "light") {
+      const mask = ctx.createImageData(canvas.width, canvas.height);
+      for (let i = 0; i < original.data.length; i += 4) {
+        const r = original.data[i],
+          g = original.data[i + 1],
+          b = original.data[i + 2];
+        const min = Math.min(r, g, b);
+        // Isolate coloured print on foil or pale lettering on a dark box.
+        const ink = pass === "colour" ? Math.max(r, g, b) - min > 55 : b > 215;
+        mask.data[i] = mask.data[i + 1] = mask.data[i + 2] = ink ? 0 : 255;
+        mask.data[i + 3] = 255;
+      }
+      ctx.putImageData(mask, 0, 0);
+    }
+    const rotated = document.createElement("canvas");
+    if (pass === "sideways") {
+      ctx.putImageData(original, 0, 0);
+      rotated.width = canvas.height;
+      rotated.height = canvas.width;
+      const c = rotated.getContext("2d")!;
+      c.translate(rotated.width, 0);
+      c.rotate(Math.PI / 2);
+      c.drawImage(canvas, 0, 0);
+    }
+    const { data } = await worker.recognize(
+      pass === "sideways" ? rotated : canvas,
+      {},
+      { blocks: true },
+    );
+    const current = (data.blocks ?? []).flatMap((b) =>
+      b.paragraphs.flatMap((p) => p.lines),
+    );
+    lines.push(...current);
+    const matches = packMatches(lines, labels);
+    if (matches.length) return { matches, automatic: matches.length === 1 };
+  }
+  const suggestions = packMatches(lines, labels, true);
+  return { matches: suggestions, automatic: false };
+}

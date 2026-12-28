@@ -48,7 +48,7 @@ try {
     mimeType: "image/png",
     buffer: Buffer.from(bytes, "base64"),
   });
-  await p.getByRole("button", { name: /Dolo 650/i }).click({ timeout: 45000 });
+  await p.locator(".scanPack article h3").waitFor({ timeout: 45000 });
   await p.getByRole("button", { name: "Find listings" }).click();
   await p
     .getByText(/Dolo 650 Tablet/i)

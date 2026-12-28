@@ -33,7 +33,7 @@ try {
     if (!i) await click("Retake");
   }
   await click("Read label");
-  await click(/Dolo 650/i);
+  await page.locator(".scanPack article h3").waitFor();
   if (process.env.HOME_SCAN) {
     const box = page.getByRole("dialog");
     await box

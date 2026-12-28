@@ -3,7 +3,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ScanPack } from "./ScanPack";
-import { Products } from "./Directory";
 import { Camera } from "lucide-react";
 import { useRef, useState } from "react";
 import {
@@ -27,7 +26,6 @@ export function SearchBox() {
   const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const [show, toggle] = useState(false);
-  const [name, setName] = useState("");
   return (
     <>
       <form action="/medicines" className="search">
@@ -59,35 +57,13 @@ export function SearchBox() {
         aria-labelledby="scanTitle"
         onClose={() => {
           toggle(false);
-          setName("");
         }}
       >
         <button type="button" onClick={() => dialog.current?.close()}>
           Close
         </button>
-        <h2 id="scanTitle">{name || "Scan medicine pack"}</h2>
-        {show &&
-          (!name ? (
-            <>
-              <p>
-                Select the medicine name to look it up in MedLife. Only the
-                selected text is sent.
-              </p>
-              <ScanPack startLive choose={setName} />
-            </>
-          ) : (
-            <>
-              <div className="row">
-                <button type="button" onClick={() => setName("")}>
-                  Scan again
-                </button>
-                <Link href={"/alternatives?q=" + encodeURIComponent(name)}>
-                  Edit search →
-                </Link>
-              </div>
-              <Products path={"india/compare?q=" + encodeURIComponent(name)} />
-            </>
-          ))}
+        <h2 id="scanTitle">Scan medicine pack</h2>
+        {show && <ScanPack startLive />}
       </dialog>
     </>
   );

@@ -554,7 +554,7 @@ export function Directory({
         <ScanPack
           choose={(value) => {
             change(value);
-            set({ q: value });
+            if(q) set({ q: "" });
           }}
         />
       )}
