@@ -1,7 +1,9 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { labelKey } from "@/services/scan";
-import { readPack } from "./readPack";
+import { BrandSearch } from "./BrandSearch";
+import { ScanText } from "./ScanText";
+import { readPack, suggestPack, type Reading, type ScanKind } from "./readPack";
 type Product = [string, string, string];
 type Match = { row: Product; other: Product[] };
 import { Camera } from "lucide-react";
@@ -10,17 +12,28 @@ import { useLanguage } from "@/context/LanguageContext";
 import { scannerCopy, type ScannerKey } from "./scannerCopy";
 let vocabulary: Set<string> | undefined;
 async function names(): Promise<Set<string>> {
-  return (vocabulary ??= new Set<string>(await api("india/labels")));
+  if (!vocabulary) {
+    const labels = new Set<string>(await api("india/labels"));
+    for (const label of labels)
+      if (label.startsWith("tablet:")) labels.add(label.slice(7));
+    vocabulary = labels;
+  }
+  return vocabulary;
+}
+
+let words: Set<string> | undefined;
+async function searchWords() {
+  return (words ??= new Set<string>(await api("india/scan-words")));
 }
 
 export function ScanPack({
   choose,
   startLive = false,
-  formulationOnly = false,
+  searchOnly = false,
 }: {
   choose?: (value: string) => void;
   startLive?: boolean;
-  formulationOnly?: boolean;
+  searchOnly?: boolean;
 }) {
   const { lang } = useLanguage();
   const copy = scannerCopy[lang];
@@ -34,8 +47,10 @@ export function ScanPack({
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<ScannerKey | "">("");
-  const [formOnly, setFormOnly] = useState(false);
-  const [ingredient, setIngredient] = useState(false);
+  const [kind, setKind] = useState<ScanKind>("brand");
+  const formOnly = kind === "form" || kind === "topical" || kind === "search";
+  const ingredient = kind === "ingredient";
+  const [readings, setReadings] = useState<Reading[]>([]);
   const [lines, setLines] = useState<string[]>([]);
   const video = useRef<HTMLVideoElement>(null);
   const photo = useRef<HTMLCanvasElement>(null);
@@ -94,6 +109,7 @@ export function ScanPack({
     setMode("review");
     setNote("focus");
   }
+  const [searchTerm, setSearchTerm] = useState("");
   const [match, setMatch] = useState<Match>();
   async function lookup(name: string) {
     setBusy(true);
@@ -101,7 +117,34 @@ export function ScanPack({
     if (!active.current) return;
     setNote("checking");
     try {
-      if (formOnly) {
+      if (searchOnly || kind === "search") {
+        const query = ingredient ? name + " mg Tablet" : name;
+        if (active.current) choose?.(query);
+        if (searchOnly) {
+          setNote("formPossible");
+          return;
+        }
+        const { items, count }: { items: Product[]; count: number } = await api(
+          "india/brands?q=" + encodeURIComponent(query),
+        );
+        if (count === 1 && labelKey(items[0][0]) === labelKey(query)) {
+          setMatch({ row: items[0], other: [] });
+        } else {
+          setSearchTerm(query);
+        }
+        setNote("formPossible");
+        return;
+      }
+      if (kind === "topical") {
+        const { items }: { items: { composition: string; form: string }[] } =
+          await api("india/formulations?q=" + encodeURIComponent(name));
+        if (items.length !== 1) return setNote("notConfirmed");
+        setMatch({ row: [items[0].form, items[0].composition, ""], other: [] });
+        if (active.current) choose?.(name);
+        setNote("formPossible");
+        return;
+      }
+      if (kind === "form") {
         const { items }: { items: Product[] } = await api(
           "india/products?q=" + encodeURIComponent(name),
         );
@@ -138,8 +181,7 @@ export function ScanPack({
           row: [name + " mg Tablet", products[0][1], ""],
           other: products.slice(0, 6),
         });
-        if (active.current)
-          choose?.(formulationOnly ? name + " mg Tablet" : name);
+        if (active.current) choose?.(name);
         setNote("possible");
         return;
       }
@@ -169,10 +211,34 @@ export function ScanPack({
       setBusy(false);
     }
   }
-  async function scan(file: File | HTMLCanvasElement) {
+  const scanId = useRef(0);
+  function clearScan() {
+    scanId.current++;
     setLines([]);
+    setReadings([]);
     setMatch(undefined);
-    if (formulationOnly) choose?.("");
+    setSearchTerm("");
+    setNote("");
+    if (photo.current) photo.current.width = 0;
+    choose?.("");
+  }
+  const onHide = useEffectEvent(() => {
+    clearScan();
+    setMode("idle");
+    setBusy(false);
+  });
+  useEffect(() => {
+    const hide = () => onHide();
+    window.addEventListener("pagehide", hide);
+    return () => window.removeEventListener("pagehide", hide);
+  }, []);
+  async function scan(file: File | HTMLCanvasElement) {
+    const id = ++scanId.current;
+    setLines([]);
+    setReadings([]);
+    setMatch(undefined);
+    setSearchTerm("");
+    choose?.("");
     if (file instanceof File && file.size > 15 * 1024 * 1024)
       return setNote("size");
     setBusy(true);
@@ -187,24 +253,29 @@ export function ScanPack({
         workerBlobURL: false,
       });
       try {
-        const {
-          matches: options,
-          ingredient: generic,
-          formOnly: form,
-        } = await readPack(worker, file, await names());
-        setFormOnly(!!form);
-        setIngredient(generic);
+        const { lines: raw, readings } = await readPack(worker, file);
+        if (id !== scanId.current || !active.current) return;
+        if (!readings.length) return setNote("noMatch");
+        setReadings(readings);
+        const candidates = await names()
+          .then((labels) => suggestPack(raw, labels, searchWords))
+          .catch(() => null);
+        if (id !== scanId.current || !active.current) return;
+        if (!candidates) return setNote("directoryUnavailable");
+        const { matches: options, kind } = candidates;
+        setKind(kind);
+        const form = kind === "form" || kind === "topical" || kind === "search";
         setLines(options);
         setNote(
-          options.length ? (form ? "formConfirm" : "confirm") : "noMatch",
+          options.length ? (form ? "formConfirm" : "confirm") : "textOnly",
         );
       } finally {
         await worker.terminate();
       }
     } catch {
-      setNote("unreadable");
+      if (id === scanId.current) setNote("unreadable");
     } finally {
-      setBusy(false);
+      if (id === scanId.current) setBusy(false);
     }
   }
   return (
@@ -213,7 +284,7 @@ export function ScanPack({
         hidden
         ref={input}
         type="file"
-        accept="image/*"
+        accept="image/*,.heic,.heif"
         aria-label={copy.photo}
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -243,8 +314,7 @@ export function ScanPack({
               type="button"
               disabled={busy}
               onClick={() => {
-                setLines([]);
-                setMatch(undefined);
+                clearScan();
                 setNote("starting");
                 setMode("live");
               }}
@@ -305,7 +375,22 @@ export function ScanPack({
       </div>
       <small>{copy.guide}</small>
       <div role="status">{note && copy[note]}</div>
-      {match && !formulationOnly && (
+      {!!readings.length && (
+        <ScanText
+          readings={readings}
+          busy={busy}
+          clear={clearScan}
+          search={(value) => {
+            setMatch(undefined);
+            setLines([]);
+            setNote("");
+            if (searchOnly) choose?.(value);
+            else setSearchTerm(value);
+          }}
+        />
+      )}
+      {searchTerm && <BrandSearch key={searchTerm} q={searchTerm} />}
+      {match && !searchOnly && (
         <article className="tile">
           <h3>{match.row[0]}</h3>
           <p>

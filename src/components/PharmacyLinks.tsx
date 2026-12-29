@@ -1,29 +1,28 @@
 "use client";
 import { useState } from "react";
 import { api } from "./api";
-import { stores } from "@/services/shop";
+import { stores, storeSearchUrl } from "@/services/shop";
 export function PharmacyLinks({ name }: { name: string }) {
   const [pack, setPack] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState("");
   const [selection, setSelection] = useState<{
+    shop: keyof typeof stores;
+    failed?: boolean;
     query: string;
     label: string;
     items: { title: string; link: string }[];
   } | null>(null);
-  async function search(shop: string, label: string) {
+  async function search(shop: keyof typeof stores, label: string) {
     setPack("");
     setPending(label);
     setSelection(null);
     try {
       const items = await api("shop?" + new URLSearchParams({ shop, q: name }));
-      if (items.length === 1 && /\d/.test(name)) {
-        window.location.assign(items[0].link);
-        return;
-      }
-      setSelection({ query: name, label, items });
+      if (items.length === 1) setPack(items[0].link);
+      setSelection({ shop, query: name, label, items });
     } catch {
-      setSelection({ query: name, label, items: [] });
+      setSelection({ shop, query: name, label, items: [], failed: true });
     } finally {
       setPending("");
     }
@@ -57,7 +56,7 @@ export function PharmacyLinks({ name }: { name: string }) {
             key={shop}
             type="button"
             disabled={!!pending}
-            onClick={() => void search(shop, label)}
+            onClick={() => void search(shop as keyof typeof stores, label)}
           >
             Search {label} ↗
           </button>
@@ -96,10 +95,21 @@ export function PharmacyLinks({ name }: { name: string }) {
               )}
             </>
           ) : (
-            <p>
-              No matching product link available. Check the full name and
-              strength or try another pharmacy.
-            </p>
+            <>
+              <p>
+                {selection.failed
+                  ? "The product lookup is unavailable right now."
+                  : "No exact product page was found here."}{" "}
+                Check availability on the pharmacy’s own search.
+              </p>
+              <a
+                href={storeSearchUrl(selection.shop, name)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Search “{name}” on {selection.label} ↗
+              </a>
+            </>
           )}
         </div>
       )}

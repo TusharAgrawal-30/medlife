@@ -736,3 +736,12 @@ fieldset button[aria-pressed="true"] {
 .shopChoice {margin-top:1rem;border:1px solid var(--line);padding:1rem;border-radius:12px;min-width:0}
 .shopChoice button {float:right}
 .shopChoice select {width:100%;max-width:100%;min-width:0}
+.brandSelect { width:100%; max-width:32rem; min-width:0; }
+.scanText {margin:1rem 0; background:var(--paper); border:1px solid var(--line); padding:1rem; border-radius:16px; max-width:100%;}
+.scanText h3 {margin:0 auto 0 0;}
+.scanWords {max-height:22rem; overflow:auto; padding:.25rem;}
+.scanWords > div {display:flex; flex-wrap:wrap; gap:.3rem; margin-bottom:.4rem;}
+.scanWords button {min-height:2.4rem; padding:.35rem .55rem; font-weight:500; border:1px solid var(--line); border-radius:7px;}
+.scanWords button[aria-pressed=false] {background:var(--bg);color:var(--ink);}
+.scanWords button[aria-pressed=false]:hover {background:var(--mint);}
+.scanText output {overflow-wrap:anywhere; min-width:0;}

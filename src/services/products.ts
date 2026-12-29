@@ -5,18 +5,6 @@ import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { db } from "../lib/db";
 
-// Supplemental listings absent from the imported snapshot. Keep provenance
-// with the product, independent of the scanner and its vocabulary.
-const additionalProducts: { row: Product; source: string }[] = [
-  {
-    row: [
-      "Digene Gel",
-      "Aluminium Hydroxide (830mg/10ml) + Magnesium Hydroxide (185mg/10ml) + Simethicone (50mg/10ml) + Sodium Carboxymethylcellulose (100mg/10ml)",
-      "Abbott",
-    ],
-    source: "https://www.apollopharmacy.in/otc/digene-mint-gel-syrup-400ml",
-  },
-];
 const prefix = "india-products-v1:";
 const file = ".india-products.gz";
 type Product = [string, string, string];
@@ -72,9 +60,6 @@ async function load() {
   const rows: Product[] = JSON.parse(
     gunzipSync(bytes, { maxOutputLength: 120000000 }).toString(),
   );
-  for (const entry of additionalProducts) {
-    if (!rows.some(([name]) => name === entry.row[0])) rows.push(entry.row);
-  }
   return rows.map((row) => ({
     row,
     name: key(row[0]),
@@ -99,7 +84,7 @@ export async function products(
     maker = manufacturer.toLowerCase();
   if (!validTerm(q)) return { count: 0, items: [] };
   const groups: Product[][] = [[], [], []];
-  const term = q === "citrizine" ? "cetirizine" : q;
+  const term = q;
   for (const { row, name, ingredients } of await directory()) {
     if (maker && !row[2].toLowerCase().includes(maker)) continue;
     if (name === term + "tablet" || name === term) groups[0].push(row);
@@ -112,6 +97,10 @@ export async function products(
       )
     )
       groups[2].push(row);
+  }
+  if (groups.every((group) => !group.length) && !manufacturer) {
+    const suggestion = await ingredientSuggestion(query);
+    if (suggestion) return { items: [], count: 0, suggestion };
   }
   const matches = groups.flatMap((group) =>
     sort === "desc" ? group.reverse() : group,
@@ -185,7 +174,7 @@ export async function comparisons(
     );
     groups = map;
   }
-  const term = key(query) === "citrizine" ? "cetirizine" : key(query);
+  const term = key(query);
   if (query && !validTerm(term)) return { count: 0, items: [] };
   if (pairsOnly && term) {
     const best = new Map<string, Product>();
@@ -199,6 +188,10 @@ export async function comparisons(
       const k = tabletKey(row)!;
       if (!best.has(k) || brand === term || brand === term + "tablet")
         best.set(k, row);
+    }
+    if (!best.size) {
+      const suggestion = await ingredientSuggestion(query);
+      if (suggestion) return { items: [], count: 0, suggestion };
     }
     const items = [...best.values()]
       .slice((page - 1) * 12, page * 12)
@@ -261,9 +254,19 @@ export async function scanLabels() {
   if (labels) return labels;
   const names = new Set<string>();
   for (const { row } of await directory()) {
+    if (row[1].includes("%")) {
+      const label = topicalLabel(row);
+      if (label) names.add("topical:" + label);
+    }
     const formulation = tabletKey(row);
-    if (formulation?.endsWith("mg")) names.add("ingredient:" + formulation);
     const text = labelKey(row[0]);
+    if (formulation?.endsWith("mg")) {
+      names.add("ingredient:" + formulation);
+      if (/^[a-z]{3,}\d+(?:\.\d+)?(?:mg)?$/.test(text)) {
+        names.add("tablet:" + text.replace(/mg$/, ""));
+        continue;
+      }
+    }
     if (/^[a-z]{3,}[a-z0-9.]*$/.test(text)) names.add(text);
   }
   return (labels = Array.from(names));
@@ -273,13 +276,36 @@ export async function scanLabels() {
 const formulationKey = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9.%+]/g, "");
 const formSuffix =
-  /\b((?:(?:oral|nasal|eye|ear|vaginal|rectal|topical|dispersible|chewable|sublingual|effervescent|gastro-resistant|extended release|sustained release|modified release) )*(?:tablets?|capsules?|syrup|suspension|solution|drops|injection|infusion|cream|ointment|gel|spray|inhaler|powder|lotion|patch|sachet|granules|shampoo|suppository|respules|liquid|elixir|lozenges|suspension for injection))$/i;
+  /\b((?:(?:oral|nasal|eye|ear|vaginal|rectal|topical|dispersible|chewable|sublingual|effervescent|gastro-resistant|extended release|sustained release|modified release) )*(?:tablets?|capsules?|syrup|suspension|solution|drops?|injection|infusion|cream|ointment|gel|spray|inhaler|powder|lotion|patch|sachet|granules|shampoo|suppository|respules|liquid|elixir|lozenges|suspension for injection))$/i;
 const modifier =
   /\b(SR|ER|CR|MR|XR|XL|DR|EC|OD|DT|MD|LA|PR|CD|IR|HFA|FT|DS|RT|Retard)\b/gi;
+function topicalLabel([name, ingredients]: Product) {
+  const form = name.match(formSuffix)?.[1];
+  const parts = /^([a-z]+)\s*\((\d+(?:\.\d+)?)%\s*(w\/[wv])\)$/i.exec(
+    ingredients,
+  );
+  if (
+    !parts ||
+    !form ||
+    !/^(cream|gel|lotion|ointment)$/i.test(form) ||
+    name.match(modifier)
+  )
+    return;
+  return (
+    parts[1] +
+    " " +
+    parts[2] +
+    "% " +
+    parts[3] +
+    " " +
+    form
+  ).toLowerCase();
+}
+
 export function groupFormulations(rows: Iterable<Product>, sort = "asc") {
   const grouped = new Map<
     string,
-    { composition: string; form: string; rx?: string; source?: string }
+    { composition: string; form: string; rx?: string }
   >();
   for (const row of rows) {
     const [name, ingredients] = row;
@@ -304,7 +330,6 @@ export function groupFormulations(rows: Iterable<Product>, sort = "asc") {
         composition,
         form,
         rx: code(row),
-        source: additionalProducts.find((entry) => entry.row === row)?.source,
       });
   }
   const collator = new Intl.Collator("en", {
@@ -321,6 +346,22 @@ export function groupFormulations(rows: Iterable<Product>, sort = "asc") {
 
 let featuredFormulations: ReturnType<typeof groupFormulations> | undefined;
 let ingredients: Set<string> | undefined;
+async function ingredientSuggestion(query: string) {
+  const term = query.trim().toLowerCase();
+  if (!/^[a-z]{6,40}$/.test(term)) return;
+  if (!ingredients) {
+    const names = new Set<string>();
+    for (const { row } of await directory()) {
+      const name = /^([a-z]+)\s*\([^)]*\)$/i.exec(row[1])?.[1];
+      if (name) names.add(name.toLowerCase());
+    }
+    ingredients = names;
+  }
+  if (ingredients.has(term)) return;
+  const candidates = [...ingredients].filter((name) => nearName(term, name));
+  if (candidates.length === 1)
+    return candidates[0][0].toUpperCase() + candidates[0].slice(1);
+}
 export async function formulations(query: string, page: number, sort: string) {
   const rows = await directory();
   const tabletQuery = /^([a-z]+) (\d+(?:\.\d+)?) mg tablets?$/i.exec(query);
@@ -329,7 +370,18 @@ export async function formulations(query: string, page: number, sort: string) {
   );
   let suggestion: string | undefined;
   let list;
-  if (!query) {
+  if (
+    /^[a-z]+ \d+(?:\.\d+)?% w\/[wv] (cream|ointment|gel|lotion)$/i.test(query)
+  ) {
+    const exact = rows.filter(
+      ({ row }) =>
+        row[1].includes("%") && topicalLabel(row) === query.toLowerCase(),
+    );
+    list = groupFormulations(
+      exact.map(({ row }) => row),
+      sort,
+    );
+  } else if (!query) {
     featuredFormulations ??= groupFormulations(
       rows.filter(({ row }) => code(row)).map((x) => x.row),
     );
@@ -338,7 +390,7 @@ export async function formulations(query: string, page: number, sort: string) {
         ? [...featuredFormulations].reverse()
         : featuredFormulations;
   } else {
-    const term = q === "citrizine" ? "cetirizine" : q;
+    const term = q;
     if (!validTerm(term)) return { items: [], count: 0 };
     const matches = (s: string) => matchesMedicine(s, term, formulationKey(s));
     const matching: Product[] = [];
@@ -354,19 +406,9 @@ export async function formulations(query: string, page: number, sort: string) {
     if (single.length) list = single;
     if (tabletQuery) list = list.filter(({ form }) => /^tablet$/i.test(form));
     if (!list.length && /^[a-z]{6,40}$/i.test(query)) {
-      if (!ingredients) {
-        ingredients = new Set();
-        for (const { row } of rows) {
-          const name = /^([a-z]+)\s*\([^)]*\)$/i.exec(row[1])?.[1];
-          if (name) ingredients.add(name.toLowerCase());
-        }
-      }
-      const candidates = [...ingredients].filter(
-        (name) => name !== term && nearName(term, name),
-      );
-      if (candidates.length === 1) {
-        const name = candidates[0];
-        suggestion = name[0].toUpperCase() + name.slice(1);
+      suggestion = await ingredientSuggestion(query);
+      if (suggestion) {
+        const name = suggestion.toLowerCase();
         list = groupFormulations(
           rows
             .filter(
@@ -384,4 +426,109 @@ export async function formulations(query: string, page: number, sort: string) {
     count: list.length,
     suggestion,
   };
+}
+
+// Keep actual packs separate. An ingredient search can return many brands,
+// but a brand query must not expand into unrelated products of the same salt.
+export async function brandProducts(query: string, page: number, sort = "asc") {
+  const rows = await directory();
+  const start = (page - 1) * 12;
+  const result = (items: Product[], count: number, suggestion?: string) => ({
+    items,
+    count,
+    suggestion,
+  });
+  if (!query) {
+    const slice =
+      sort === "desc"
+        ? rows
+            .slice(
+              Math.max(0, rows.length - start - 12),
+              Math.max(0, rows.length - start),
+            )
+            .reverse()
+        : rows.slice(start, start + 12);
+    return result(
+      slice.map((r) => r.row),
+      rows.length,
+    );
+  }
+  const text = query.trim().replace(/\bcreame$/i, "Cream");
+  const form = text.match(formSuffix)?.[1];
+  const base = form ? text.slice(0, -form.length).trim() : text;
+  const term = formulationKey(base);
+  if (!validTerm(term)) return result([], 0);
+  const exact: Product[] = [],
+    brands: Product[] = [],
+    single: Product[] = [],
+    combined: Product[] = [];
+  const full = formulationKey(text);
+  const prefix = key(base);
+  // Keep brand word boundaries while allowing spaces before a strength.
+  const firstName = base.match(/^[a-z]+/i)?.[0].toLowerCase();
+  const plainMg = /^([a-z]+)\s*(\d+(?:\.\d+)?)\s*mg$/i.exec(base);
+  const tabletAlias =
+    plainMg && (!form || /^tablet$/i.test(form))
+      ? key(plainMg[1] + plainMg[2] + "tablet")
+      : undefined;
+  const formPattern = form && new RegExp("\\b" + form + "\\b", "i");
+  for (const { row, name, ingredients: parts } of rows) {
+    const [brand, composition] = row;
+    if (formPattern && !formPattern.test(brand)) continue;
+    const normalized =
+      term.includes("%") || term.includes("+") ? formulationKey(brand) : name;
+    const brandStart =
+      !firstName ||
+      brand.slice(0, firstName.length).toLowerCase() === firstName;
+    if (
+      brandStart &&
+      (normalized === full ||
+        (tabletAlias === name &&
+          tabletKey(row)?.endsWith(" " + plainMg?.[2] + "mg")))
+    )
+      exact.push(row);
+    else if (brandStart && matchesMedicine(brand, term, normalized))
+      brands.push(row);
+    else if (parts.some((part) => part.startsWith(prefix))) {
+      if (form && (/^tablets?$/i.test(form) || term.includes("%"))) {
+        const listed = brand.match(formSuffix)?.[1];
+        if (
+          listed?.toLowerCase() !== form.toLowerCase() ||
+          brand.match(modifier)
+        )
+          continue;
+      }
+      const found = composition
+        .split(" + ")
+        .some((part) => matchesMedicine(part, term, formulationKey(part)));
+      if (found) (composition.includes("+") ? combined : single).push(row);
+    }
+  }
+  const matches = exact.length
+    ? exact
+    : brands.length
+      ? brands
+      : single.length
+        ? single
+        : combined;
+  if (!matches.length && !form && /^[a-z]{6,40}$/i.test(text)) {
+    const suggestion = await ingredientSuggestion(text);
+    if (suggestion) return result([], 0, suggestion);
+  }
+  if (sort === "desc") matches.reverse();
+  return result(matches.slice(start, start + 12), matches.length);
+}
+
+// Download once on demand. The photo and unconfirmed OCR stay in the browser.
+let searchWords: string[] | undefined;
+export async function scanWords() {
+  if (searchWords) return searchWords;
+  const words = new Set<string>();
+  for (const { row } of await directory()) {
+    for (const value of [row[0], ...row[1].split(" + ")]) {
+      const first = value.trim().match(/^[a-z]{4,}(?=\b|\d)/i)?.[0];
+      if (first) words.add(first.toLowerCase());
+    }
+  }
+  return (searchWords = Array.from(words));
 }

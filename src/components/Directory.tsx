@@ -9,7 +9,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { api, run, useData, Item } from "./api";
 import { Nearby } from "./Nearby";
 import { ScanPack } from "./ScanPack";
-import type { formulations } from "@/services/products";
+import { BrandSearch } from "./BrandSearch";
 function Listen({ text, lang }: { text: string; lang: string }) {
   const [msg, set] = useState("");
   return (
@@ -529,7 +529,7 @@ export function Directory({
                 kn: "ಬ್ರ್ಯಾಂಡ್ ಅಥವಾ ಘಟಕವನ್ನು ಹುಡುಕಿ. ಪ್ಯಾಕ್ ಮೇಲಿನ ಹೆಸರು ಮತ್ತು ಪ್ರಮಾಣ ಪರಿಶೀಲಿಸಿ.",
               }[lang]
             : med
-              ? "Enter a medicine name or ingredient to see its composition, strength and dosage form."
+              ? "Search Indian medicines by brand name or active ingredient."
               : scheme
                 ? "Explore benefits, eligibility and official application links."
                 : "Find a pharmacy by city or PIN code and check contact details."
@@ -587,7 +587,7 @@ export function Directory({
       </Guide>
       {med && (
         <ScanPack
-          formulationOnly={!alternatives}
+          searchOnly={!alternatives}
           choose={(value) => {
             change(value);
             if (!alternatives) set({ q: value });
@@ -639,7 +639,7 @@ export function Directory({
         </section>
       )}
       {alternatives && q && <ComparisonResults key={q} q={q} />}
-      {med && !alternatives && <Formulations key={q} q={q} />}
+      {med && !alternatives && <BrandSearch key={q} q={q} />}
       {alternatives && !q && <Steps />}
       {scheme && <ProgrammeSearch key={"programmes:" + q} query={q} />}
       {scheme && (
@@ -657,132 +657,9 @@ export function Directory({
   );
 }
 
-function Formulations({ q }: { q: string }) {
-  const [page, setPage] = useState(1);
-  const [sort, setSort] = useState("asc");
-  const { lang } = useLanguage();
-  const { data, status } = useData<Awaited<ReturnType<typeof formulations>>>(
-    "india/formulations?" +
-      new URLSearchParams({ q, page: String(page), sort }),
-  );
-  const reviewed = useData<Item[]>(
-    q.length >= 2 ? "medicines?q=" + encodeURIComponent(q) : "",
-  );
-  if (data?.count === 0)
-    return (
-      <p role="status">
-        No formulations found for “{q}”. Check the spelling or try the active
-        ingredient.
-      </p>
-    );
-  const normalize = (s: string) => s.toLowerCase().replace(/[ ()]/g, "");
-  return (
-    <section aria-live="polite">
-      {data?.suggestion && (
-        <p role="status">
-          Possible spelling for “{q}” · <strong>{data.suggestion}</strong>.
-          Check the name on the pack.
-        </p>
-      )}
-      <div className="row">
-        <h2>
-          {{ en: "Formulations", hi: "दवा की संरचना", kn: "ಔಷಧದ ಸಂಯೋಜನೆ" }[lang]}
-          {data && " · " + data.count.toLocaleString("en-IN")}
-        </h2>
-        <select
-          aria-label="Sort formulations"
-          value={sort}
-          onChange={(e) => {
-            setSort(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="asc">A–Z</option>
-          <option value="desc">Z–A</option>
-        </select>
-      </div>
-      <p>
-        {!q &&
-          "These tablets match NIH RxTerms records by ingredient, strength and tablet form. Search to include other forms. "}
-        Check all ingredients and strengths against the pack.{" "}
-        <a
-          href={
-            data?.items[0]?.source ??
-            "https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products"
-          }
-          target="_blank"
-          rel="noreferrer"
-        >
-          Directory source ↗
-        </a>
-      </p>
-      {!data ? (
-        status
-      ) : (
-        <>
-          <div className="gridset directoryCards">
-            {data.items.map(({ composition, form, rx }) => {
-              const detail = reviewed.data?.find(
-                (m) =>
-                  m.name.toLowerCase().startsWith(q.toLowerCase()) &&
-                  normalize(m.generic + " " + m.details.strength) ===
-                    normalize(composition) &&
-                  normalize(m.details.form ?? "") === normalize(form),
-              );
-              return (
-                <article className="tile" key={composition + "|" + form}>
-                  <h3>
-                    {composition.replace(/(\d)(mg|mcg|ml|g)\b/gi, "$1 $2")}
-                  </h3>
-                  <p>{form}</p>
-                  {rx && (
-                    <a
-                      href={
-                        "https://mor.nlm.nih.gov/RxNav/search?searchBy=RXCUI&searchTerm=" +
-                        rx
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      RxNorm formulation · {rx} ↗
-                    </a>
-                  )}
-                  {detail && (
-                    <Link href={"/medicines/" + detail.id}>View details →</Link>
-                  )}
-                  <details>
-                    <summary>Find at Indian pharmacies</summary>
-                    <PharmacyLinks
-                      name={composition.replace(/[()]/g, "") + " " + form}
-                    />
-                  </details>
-                </article>
-              );
-            })}
-          </div>
-          {data.count > 12 && (
-            <div>
-              <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-                ← Previous
-              </button>{" "}
-              {page} / {Math.ceil(data.count / 12)}{" "}
-              <button
-                disabled={page * 12 >= data.count}
-                onClick={() => setPage(page + 1)}
-              >
-                Next →
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
 function ComparisonResults({ q }: { q: string }) {
   const [page, setPage] = useState(1);
-  const { data, status } = useData<{ items: Comparison[]; count: number }>(
+  const { data, status } = useData<{ items: Comparison[]; count: number; suggestion?: string }>(
     q.length < 2
       ? ""
       : "india/compare?pairs=1&page=" + page + "&q=" + encodeURIComponent(q),
@@ -792,6 +669,7 @@ function ComparisonResults({ q }: { q: string }) {
     <section aria-live="polite">
       <h2>Alternatives for “{q}”</h2>
       {status}
+      {data?.suggestion && <p>Did you mean <Link href={"/alternatives?q="+encodeURIComponent(data.suggestion)}>{data.suggestion}</Link>?</p>}
       {data?.count === 0 && (
         <p>
           No matching tablet comparison. Check the spelling and strength or try

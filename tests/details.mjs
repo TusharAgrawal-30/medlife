@@ -9,7 +9,7 @@ try {
     .locator("article")
     .filter({
       has: page.getByRole("heading", {
-        name: "Fexofenadine (120 mg)",
+        name: "Allegra 120mg Tablet",
         exact: true,
       }),
     })
@@ -83,7 +83,7 @@ try {
   await page.getByText(/No matching myScheme programmes/).waitFor();
   for (const [section, message] of [
     ["schemes", /No matches found/],
-    ["medicines", /No formulations found/],
+    ["medicines", /No matching medicine found/],
     ["alternatives", /No matching tablet comparison/],
   ]) {
     await page.goto(base + "/" + section + "?q=zzzzunknown");

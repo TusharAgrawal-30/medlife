@@ -10,7 +10,7 @@ const search = async (q) => {
 };
 assert.equal((await search("Cetzine")).items[0][0], "Cetzine Tablet");
 const matches = await search("cetirizine");
-assert.deepEqual(matches, await search("citrizine"));
+assert.equal((await search("citrizine")).suggestion, "Cetirizine");
 assert.ok(matches.count > 12);
 assert.ok(
   matches.items.every(
@@ -40,7 +40,7 @@ for (const query of [
   "Paracetamol 650 mg Tablet",
   "Azithromycin 500 mg Tablet",
   "Lozivate-MF Ointment",
-  "Digene Gel",
+  "Ascoril LS Syrup",
   "paracetamo 650",
 ]) {
   const response = await fetch(
@@ -70,12 +70,42 @@ try {
   await cards.first().waitFor();
   assert.equal(await cards.count(), 1);
   assert.match(await cards.first().innerText(), /Paracetamol \(650 mg\)/);
-  assert.doesNotMatch(
-    await cards.first().innerText(),
-    /Dolo|Micro Labs|Compare generic alternatives/i,
+  assert.match(await cards.first().innerText(), /Dolo 650 Tablet/);
+  assert.match(await cards.first().innerText(), /Micro Labs/);
+  await page.goto(base + "/medicines?q=Clavum%20Cream");
+  await page.getByText(/No matching medicine found/).waitFor();
+  assert.equal(await cards.count(), 0);
+  assert.equal(
+    await page.locator(".shopLinks strong").first().innerText(),
+    "Clavum Cream",
+  );
+  await page.goto(base + "/medicines?q=Ascoril");
+  await page
+    .getByLabel("Medicine brand")
+    .selectOption({ label: "Ascoril LS Syrup" });
+  assert.equal(await cards.count(), 1);
+  await cards.first().locator("summary").click();
+  let sent;
+  await page.route("**/api/shop?*", (r) => {
+    sent = new URL(r.request().url()).searchParams.get("q");
+    return r.fulfill({ json: { data: [] } });
+  });
+  await page.locator(".shopGrid button").first().click();
+  await page.locator(".shopChoice a").waitFor();
+  assert.equal(sent, "Ascoril LS Syrup");
+  assert.equal(
+    new URL(
+      await page.locator(".shopChoice a").getAttribute("href"),
+    ).searchParams.get("name"),
+    sent,
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
   );
   for (const path of [
-    "/alternatives?q=citrizine",
+    "/alternatives?q=cetirizine",
     "/medicines?q=Cetzine",
     "/schemes",
   ]) {
@@ -86,7 +116,7 @@ try {
           ? /Compare \d+ other brand/
           : path === "/schemes"
             ? /Janani Suraksha Yojana/
-            : /Formulations\s*·/,
+            : /Indian medicines\s*·/,
       )
       .first()
       .waitFor({ timeout: 10000 });

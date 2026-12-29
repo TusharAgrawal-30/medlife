@@ -1,11 +1,11 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { useLanguage } from "@/context/LanguageContext";
-import { PharmacyLinks } from "./PharmacyLinks";
+import { BrandSearch } from "./BrandSearch";
 
 import type { places } from "@/services/nearby";
 
-import { api, useData } from "./api";
+import { api } from "./api";
 
 import { PharmacyResults } from "./PharmacyResults";
 import { ScanPack } from "./ScanPack";
@@ -31,10 +31,6 @@ export function Nearby({ q }: { q: string }) {
   } | null>(null);
   const [term, setTerm] = useState("");
   const [medicine, setMedicine] = useState("");
-  const directory = useData<{
-    count: number;
-    items: [string, string, string][];
-  }>(medicine ? "india/products?q=" + encodeURIComponent(medicine) : "");
   const seq = useRef(0);
 
   const [manual, setManual] = useState<{
@@ -189,16 +185,7 @@ export function Nearby({ q }: { q: string }) {
           websites. Call the shop to confirm local stock.
         </small>
       </section>
-      {medicine &&
-        (directory.status ??
-          (directory.data?.count ? (
-            <PharmacyLinks key={medicine} name={medicine} />
-          ) : (
-            <p role="status">
-              No matching medicine found for “{medicine}”. Check the name and
-              strength.
-            </p>
-          )))}
+      {medicine && <BrandSearch compact key={medicine} q={medicine} />}
     </section>
   );
 }

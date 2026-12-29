@@ -263,3 +263,95 @@ export function formCandidates(
   }
   return options.size <= 3 ? [...options.values()] : [];
 }
+
+// Require the percentage basis as printed. Pack weight is never a strength.
+export function topicalMatches(
+  lines: { words: Word[] }[],
+  labels: Set<string>,
+) {
+  const hits = new Set<string>();
+  for (const { words } of lines) {
+    const line = words
+      .map((w) => (w.confidence >= 60 ? w.text : "?"))
+      .join(" ");
+    if (/[+&]|\band\b/i.test(line)) return [];
+    const match =
+      /^([a-z]{4,}) (cream|ointment|gel|lotion)(?: (?:i\.?p|b\.?p|u\.?s\.?p)\.?)? (\d+(?:\.\d+)?)\s*%\s*(w\s*\/\s*[wv])(?: \?)*$/i.exec(
+        line,
+      );
+    if (!match) continue;
+    const [, name, form, dose, basis] = match;
+    const title = (s: string) => s[0].toUpperCase() + s.slice(1).toLowerCase();
+    const label =
+      title(name) +
+      " " +
+      dose +
+      "% " +
+      basis.toLowerCase().replace(/\s/g, "") +
+      " " +
+      title(form);
+    if (!labels.has("topical:" + label.toLowerCase())) return [];
+    hits.add(label);
+  }
+  return hits.size === 1 ? [...hits] : [];
+}
+
+// Offer printed search terms, not an inferred product or dose. This path also
+// works for products without a tablet strength or a recognised form suffix.
+export function printedSearches(
+  lines: { words: Word[] }[],
+  vocabulary: Set<string>,
+  labels: Set<string>,
+) {
+  const scores = new Map<string, { label: string; score: number }>();
+  const ignored =
+    /^(?:each|contains|store|tablet[s]?|capsules?|oral|cream|ointment|drops|syrup|suspension|solution|injection|liquid|water|sugar|free|forte|plus|extra|india|health|care|pharma|medical|keep|from|only|after|before|with|apply|children|warning|daily|dose|dosage|take|pain|relief|cold|mint|orange|flavour|powder|spray|dry|cool|film|coated|soft|external|manufacturer|batch|price|expiry)$/i;
+  const form =
+    /^(?:tablets?|capsules?|syrup|suspension|solution|drops?|injection|infusion|cream|ointment|gel|spray|inhaler|powder|lotion|patch|sachet|granules|shampoo|suppository|respules|liquid|elixir|lozenges?|soap|wash|oil|paste|emulsion|aerosol|vaccine|rotacaps?|nebuliser|mouthwash)$/i;
+  for (const { words } of lines) {
+    const tokens = words.map((w) => w.text.replace(/[®™]/g, "").trim());
+    for (let i = 0; i < words.length; i++) {
+      const token = tokens[i];
+      const stem = token.split(/[-\d]/)[0].toLowerCase();
+      if (
+        words[i].confidence < 73 ||
+        ignored.test(stem) ||
+        !vocabulary.has(stem) ||
+        !/^[a-z][a-z0-9-]*$/i.test(token)
+      )
+        continue;
+      const span = [token];
+      let label = token;
+      let exact = false;
+      for (let j = i + 1; j < Math.min(words.length, i + 7); j++) {
+        const part = tokens[j];
+        if (words[j].confidence < 65 || !/^[a-z0-9.%/-]+$/i.test(part)) break;
+        span.push(part);
+        const phrase = span.join(" ");
+        if (labels.has(labelKey(phrase)) && !/^\d+$/.test(part)) {
+          label = phrase;
+          exact = true;
+        }
+        if (form.test(part)) {
+          if (!exact && j === i + 1) label = phrase;
+          break;
+        }
+      }
+      if (
+        !exact &&
+        label === token &&
+        (stem.length < 5 || words.length !== 1 || words[i].confidence < 85)
+      )
+        continue;
+      const score =
+        (exact ? 300 : label !== token ? 180 : 0) + words[i].confidence;
+      if ((scores.get(stem)?.score ?? 0) < score)
+        scores.set(stem, { label, score });
+    }
+  }
+  const ranked = [...scores.values()].sort((a, b) => b.score - a.score);
+  return ranked
+    .filter((v) => v.score >= 180 || ranked[0].score < 180)
+    .slice(0, 3)
+    .map((v) => v.label);
+}

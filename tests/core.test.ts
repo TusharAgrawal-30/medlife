@@ -518,3 +518,71 @@ test("search respects medicine name and strength boundaries", () => {
   assert.ok(!matchesMedicine("Example (2.5mg)", "example2"));
   assert.ok(matchesMedicine("Cetirizine (10mg)", "cetirizine"));
 });
+
+import { topicalMatches } from "../src/services/scan";
+
+test("topical labels require an exact catalogue form, strength and basis", () => {
+  const labels = new Set([
+    "topical:luliconazole 1% w/w cream",
+    "topical:example 0.5% w/v gel",
+  ]);
+  const scan = (...lines: string[]) =>
+    topicalMatches(
+      lines.map((line) => ({
+        words: line.split(" ").map((text) => ({ text, confidence: 90 })),
+      })),
+      labels,
+    );
+  const cream = "Luliconazole Cream IP 1 % w/w";
+  assert.deepEqual(scan(cream, "30 gm", cream), ["Luliconazole 1% w/w Cream"]);
+  assert.deepEqual(scan("EXAMPLE Gel 0.5% w/v"), ["Example 0.5% w/v Gel"]);
+  for (const bad of ["1% w/v", "10% w/w", "30 gm", "1%", "1% w/w + other"]) {
+    assert.deepEqual(scan("Luliconazole Cream IP " + bad), []);
+  }
+  assert.deepEqual(scan(cream, "Example Gel 0.5% w/v"), []);
+  assert.deepEqual(scan("Luliconazole Lotion IP 1% w/w"), []);
+});
+
+import { printedSearches } from "../src/services/scan";
+import { storeSearchUrl } from "../src/services/shop";
+
+test("OCR suggests catalogue phrases without inventing a strength from pack size", () => {
+  const vocabulary = new Set(["example", "tears", "invented"]);
+  const labels = new Set([
+    "examplelssyrup",
+    "exampletearseyedrop",
+    "example20mg",
+  ]);
+  const scan = (text: string, confidence = 95) =>
+    printedSearches(
+      [{ words: text.split(" ").map((text) => ({ text, confidence })) }],
+      vocabulary,
+      labels,
+    );
+  assert.deepEqual(scan("Example LS Syrup"), ["Example LS Syrup"]);
+  assert.deepEqual(scan("Example Tears Eye Drop"), ["Example Tears Eye Drop"]);
+  assert.deepEqual(scan("Example 20mg Capsule"), ["Example 20mg Capsule"]);
+  assert.deepEqual(scan("Example 20 ml"), []);
+  assert.deepEqual(scan("Example 20 tablets"), []);
+  assert.deepEqual(scan("Example LS Syrup", 20), []);
+  assert.deepEqual(scan("Invented unrelated heading"), []);
+  assert.deepEqual(scan("Unknown Name"), []);
+});
+
+test("pharmacy links keep the brand, strength, and dosage form together", () => {
+  const link = "https://www.1mg.com/drugs/example";
+  const match = (title: string, name = "Example 1% Cream") =>
+    storeMatches("1mg.com", name, [{ title, link }]).length;
+  assert.equal(match("Example 1% Cream 30gm"), 1);
+  assert.equal(match("Example 1% Cream 2% Combination"), 0);
+  assert.equal(match("Example 1% Gel"), 0);
+  assert.equal(match("Example 1 Cream"), 0);
+  assert.equal(match("Example 10% Cream"), 0);
+  assert.equal(match("Example 500 Capsule 15's", "Example 500 Capsule"), 1);
+  assert.equal(match("Example 250 Capsule", "Example 500 Capsule"), 0);
+  assert.equal(match("Example LS Syrup 100 ml", "Example LS Syrup"), 1);
+  assert.equal(
+    storeSearchUrl("1mg.com", "Example LS Syrup"),
+    "https://www.1mg.com/search/all?name=Example%20LS%20Syrup",
+  );
+});

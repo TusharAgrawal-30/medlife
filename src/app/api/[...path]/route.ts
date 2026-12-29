@@ -1,7 +1,7 @@
 import { places } from "@/services/nearby";
 import { trustedOrigin } from "@/services/requestOrigin";
-import { storeMatches, stores } from "@/services/shop";
-import { products, comparisons, scanLabels, formulations } from "@/services/products";
+import { statedForm, storeMatches, stores } from "@/services/shop";
+import { scanWords, brandProducts, products, comparisons, scanLabels, formulations } from "@/services/products";
 import { nearName } from "@/services/match";
 import { cachedLabel } from "@/services/cache";
 import { NextRequest } from "next/server";
@@ -101,7 +101,7 @@ async function dispatch(req: NextRequest) {
     if (!q || !Object.hasOwn(stores, domain)) throw new SyntaxError();
     const results = await listings(q, domain);
     const matches = storeMatches(domain, q, results);
-    if (matches.length || !/[0-9]/.test(q)) return matches;
+    if (matches.length || !/[0-9]/.test(q) || statedForm.test(q)) return matches;
     const more = await listings(
       / tablets?$/i.test(q) ? q.replace(/ tablets?$/i, "") : q + " tablet",
       domain,
@@ -109,7 +109,9 @@ async function dispatch(req: NextRequest) {
     return storeMatches(domain, q, more);
   }
   if (path === "availability" && get && q) return listings(q);
+  if (path === "india/brands" && get) return brandProducts(q, page, sort);
   if (path === "india/formulations" && get) return formulations(q, page, sort);
+  if (path === "india/scan-words" && get) return scanWords();
   if (path === "india/labels" && get) return scanLabels();
   if (path === "india/compare" && get)
     return comparisons(

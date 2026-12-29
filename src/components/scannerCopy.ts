@@ -35,8 +35,9 @@ export const scannerCopy = {
     unreadable:
       "Could not read this photo. Try a clear JPEG or enter the name manually.",
     starting: "Starting camera…",
+    textOnly: "Text detected. Select words below to search for a medicine.",
     guide:
-      "Frame the English medicine name and strength together. Tilt shiny strips away from glare. Photos stay on this device. MedLife looks up the matched name and strength.",
+      "Frame the printed English text and avoid glare. Photos and full scans stay on this device until cleared.",
     alternatives: "Generic alternatives",
     review:
       "Ask a pharmacist before switching. These listings compare ingredient, strength and tablet form.",
@@ -74,8 +75,9 @@ export const scannerCopy = {
       "दवा का स्पष्ट मिलान नहीं मिला। नाम और ताकत वाली फ़ोटो काटें, चमक से बचें या नाम लिखें।",
     unreadable: "यह फ़ोटो पढ़ी नहीं जा सकी। साफ़ JPEG चुनें या नाम स्वयं लिखें।",
     starting: "कैमरा शुरू हो रहा है…",
+    textOnly: "पाठ मिला। दवा खोजने के लिए नीचे शब्द चुनें।",
     guide:
-      "अंग्रेज़ी में छपा दवा का नाम और ताकत एक साथ फ़ोटो में लें। चमकदार पट्टी को थोड़ा तिरछा रखें। फ़ोटो इसी डिवाइस पर रहती है; मेल खाता नाम और ताकत MedLife में खोजे जाते हैं।",
+      "छपे अंग्रेज़ी शब्दों को फ़्रेम में रखें और चमक से बचें। फ़ोटो और पूरा पाठ इसी डिवाइस पर रहते हैं।",
     alternatives: "जेनेरिक विकल्प",
     review:
       "दवा बदलने से पहले फार्मासिस्ट से पूछें। ये सूचियाँ घटक, ताकत और गोली के रूप की तुलना करती हैं।",
@@ -113,8 +115,9 @@ export const scannerCopy = {
       "ಸ್ಪಷ್ಟ ಹೊಂದಾಣಿಕೆ ಸಿಗಲಿಲ್ಲ. ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯ ಭಾಗವನ್ನು ಕತ್ತರಿಸಿ, ಪ್ರತಿಫಲನ ತಪ್ಪಿಸಿ ಅಥವಾ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ.",
     unreadable: "ಫೋಟೋ ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸ್ಪಷ್ಟ JPEG ಬಳಸಿ ಅಥವಾ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ.",
     starting: "ಕ್ಯಾಮೆರಾ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ…",
+    textOnly: "ಪಠ್ಯ ಕಂಡುಬಂದಿದೆ. ಔಷಧಿ ಹುಡುಕಲು ಕೆಳಗೆ ಪದಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
     guide:
-      "ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಮುದ್ರಿತ ಔಷಧದ ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯನ್ನು ಒಟ್ಟಿಗೆ ಚಿತ್ರಿಸಿ. ಹೊಳೆಯುವ ಪಟ್ಟಿಯನ್ನು ಪ್ರತಿಫಲನದಿಂದ ದೂರ ಓರೆಯಾಗಿಸಿ. ಫೋಟೋ ಈ ಸಾಧನದಲ್ಲೇ ಇರುತ್ತದೆ; ಹೊಂದುವ ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯನ್ನು MedLife ಹುಡುಕುತ್ತದೆ.",
+      "ಮುದ್ರಿತ ಇಂಗ್ಲಿಷ್ ಪಠ್ಯವನ್ನು ಫ್ರೇಮ್‌ನಲ್ಲಿ ಇರಿಸಿ. ಫೋಟೋ ಮತ್ತು ಪೂರ್ಣ ಪಠ್ಯ ಈ ಸಾಧನದಲ್ಲೇ ಉಳಿಯುತ್ತವೆ.",
     alternatives: "ಜೆನೆರಿಕ್ ಪರ್ಯಾಯಗಳು",
     review:
       "ಔಷಧ ಬದಲಿಸುವ ಮೊದಲು ಫಾರ್ಮಸಿಸ್ಟ್‌ರನ್ನು ಕೇಳಿ. ಇವು ಘಟಕ, ಶಕ್ತಿ ಮತ್ತು ಮಾತ್ರೆಯ ರೂಪವನ್ನು ಹೋಲಿಸುತ್ತವೆ.",
