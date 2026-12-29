@@ -31,7 +31,8 @@ export type Reading = {
     | "sideways"
     | "dark"
     | "detail"
-    | "vertical";
+    | "vertical"
+    | "wide";
   lines: string[][];
   score: number;
 };
@@ -145,7 +146,19 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
   }
   dc.putImageData(pixels, 0, 0);
   // Bottle labels can run in either direction.
-  for (const pass of ["detail", "vertical"] as const) {
+  for (const pass of ["detail", "vertical", "wide"] as const) {
+    if (pass === "wide") {
+      if (canvas.height < 1.3 * canvas.width) continue;
+      // Condensed lettering on narrow bottles and cartons. Isolate print
+      // using the red channel to separate blue-green ink from pale paper.
+      detail.width = Math.min(1500, Math.round(canvas.width * 2.25));
+      detail.height = Math.min(1800, Math.round(canvas.height * 1.5));
+      dc.drawImage(canvas, 0, 0, detail.width, detail.height);
+      const channel = dc.getImageData(0, 0, detail.width, detail.height);
+      for (let i = 0; i < channel.data.length; i += 4)
+        channel.data[i + 1] = channel.data[i + 2] = channel.data[i];
+      dc.putImageData(channel, 0, 0);
+    }
     if (pass === "vertical") {
       detail.width = canvas.height;
       detail.height = canvas.width;
@@ -177,6 +190,12 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
       const support = tokens.filter((view) => view.has(word)).length;
       reading.score += Math.min(9, word.length) * (support - 1);
     }
+    if (
+      reading.lines.some((row) =>
+        /\b(?:eye|ear|nasal) drops?\b/i.test(row.join(" ")),
+      )
+    )
+      reading.score += 18;
     reading.score +=
       reading.lines.filter((row) =>
         /\b(?:eye drops?|tablets?|capsules?|cream|ointment|syrup|solution|suspension|injection)\b/i.test(

@@ -330,7 +330,20 @@ export function printedSearches(
   ];
   const seen = new Map<string, number>();
   const formsSeen = new Set<string>();
-  for (const { words } of lines) {
+  const variants = new Map<string, Set<string>>();
+  for (const { words, pass } of lines) {
+    // Retain printed variant letters only when independent passes agree.
+    if (
+      pass &&
+      words.length === 2 &&
+      words.every((w) => w.confidence >= 65) &&
+      /^[A-Z]{2,4}$/.test(words[1].text) &&
+      !/^(IP|BP|USP|MG|ML|GM|IU)$/.test(words[1].text)
+    ) {
+      const key = labelKey(words[0].text) + " " + words[1].text;
+      if (!variants.has(key)) variants.set(key, new Set());
+      variants.get(key)!.add(pass);
+    }
     for (const word of words) {
       if (word.confidence < 60) continue;
       const key = labelKey(word.text);
@@ -369,11 +382,16 @@ export function printedSearches(
         next &&
         next.confidence >= 65 &&
         /^[a-z]{2,}$/i.test(next.text) &&
+        !/^(eye|ear|nasal|oral|ophthalmic)$/i.test(next.text) &&
         !form.test(next.text)
       ) {
         const phrase = token + " " + next.text;
         if (
-          suffixes.some((s) => labels.has(labelKey(phrase) + s)) &&
+          (suffixes.some((s) => labels.has(labelKey(phrase) + s)) ||
+            (formsSeen.size &&
+              words.length === 2 &&
+              (variants.get(labelKey(token) + " " + next.text)?.size ?? 0) >=
+                2)) &&
           (scores.get(stem)?.score ?? 0) < 200 + words[i].confidence
         ) {
           scores.set(stem, { label: phrase, score: 200 + words[i].confidence });

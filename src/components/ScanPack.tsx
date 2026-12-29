@@ -270,7 +270,12 @@ export function ScanPack({
               .filter((word) => word.length >= 4),
           ) ?? [];
         function rank(view: Reading) {
-          const printed = new Set(view.lines.flat().map(labelKey));
+          // Trailing punctuation near a trademark should not hide a better reading.
+          const printed = new Set(
+            view.lines
+              .flat()
+              .map((word) => labelKey(word).replace(/[’'.,:]+$/, "")),
+          );
           return view.score + terms.filter((t) => printed.has(t)).length * 24;
         }
         setReadings([...readings].sort((a, b) => rank(b) - rank(a)));

@@ -613,3 +613,24 @@ test("split labels support a search without inventing a dose or suggesting packa
   );
   assert.deepEqual(printedSearches(noise, words, labels), []);
 });
+test("do not append half of a dosage form to a search name", () => {
+  const line = (text: string, y0: number) => ({
+    words: text
+      .split(" ")
+      .map((text) => ({ text, confidence: 93, bbox: { y0, y1: y0 + 18 } })),
+  });
+  const labels = new Set(["exampleeyedrop"]);
+  const words = new Set(["example"]);
+  assert.deepEqual(
+    printedSearches([line("Example", 0), line("Eye Drops", 20)], words, labels),
+    ["Example"],
+  );
+  const passes = ["original", "detail"].map((pass) => ({
+    ...line("Example XY", 0),
+    pass,
+  }));
+  assert.deepEqual(
+    printedSearches([...passes, line("Eye Drops", 20)], words, labels),
+    ["Example XY"],
+  );
+});
