@@ -1,4 +1,6 @@
 "use client";
+import { useCopy } from "@/context/LanguageContext";
+
 import { useState, useRef, useEffect, useMemo } from "react";
 import type { places } from "@/services/nearby";
 import type { Map as LeafletMap } from "leaflet";
@@ -27,6 +29,7 @@ export function PharmacyResults({
   shops: Shops;
   origin?: Point;
 }) {
+  const trText = useCopy();
   const [filter, setFilter] = useState("All");
   const local = useMemo(() => shops.filter((s) => !s.isKendra), [shops]);
   const kendras = useMemo(() => shops.filter((s) => s.isKendra), [shops]);
@@ -36,7 +39,8 @@ export function PharmacyResults({
     "Jan Aushadhi": kendras,
   };
   const [radius, setRadius] = useState(5000);
-  const group = groups[filter as keyof typeof groups];
+  const group =
+    filter === "All" ? shops : filter === "Local pharmacies" ? local : kendras;
   const nearby = useMemo(
     () => group.filter((s) => s.distanceMeters <= radius),
     [group, radius],
@@ -54,7 +58,7 @@ export function PharmacyResults({
               setRadius(5000);
             }}
           >
-            {name} ({rows.length})
+            {trText(name)} ({rows.length})
           </button>
         ))}
       </div>
@@ -72,14 +76,16 @@ export function PharmacyResults({
               aria-pressed={radius === m}
               onClick={() => setRadius(m)}
             >
-              Within {m === 500 ? "500 m" : m / 1000 + " km"} ({count})
+              {trText("Within")} {m === 500 ? "500 m" : m / 1000 + " km"} (
+              {count})
             </button>
           );
         })}
       </div>
       <small>
-        Nearest first by straight-line distance. Select Directions for the
-        walking route and time.
+        {trText(
+          "Nearest first by straight-line distance. Select Directions for the walking route and time.",
+        )}
       </small>
       {nearby.length > 0 && (
         <ResultsMap key={filter + radius} shops={nearby} origin={origin} />
@@ -88,6 +94,7 @@ export function PharmacyResults({
   );
 }
 function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
+  const trText = useCopy();
   const [ready, setReady] = useState(false);
   const [limit, setLimit] = useState(20);
   const [selected, select] = useState(0);
@@ -327,15 +334,15 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
           <small>
             {(origin || route) && (
               <>
-                <i /> Your location ·{" "}
+                <i /> {trText("Your location ·")}{" "}
               </>
             )}
             {route
-              ? mode + " route"
-              : "Select a numbered pin or zoom into a group"}
+              ? trText(mode) + " " + trText("route")
+              : trText("Select a numbered pin or zoom into a group")}
           </small>
           <button onClick={reset}>
-            {comparing ? "Clear route" : "Fit all"}
+            {comparing ? trText("Clear route") : trText("Fit all")}
           </button>
         </div>
         <div
@@ -344,7 +351,7 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
           role="region"
           aria-label="Nearby pharmacy map"
         />
-        {warning && <p role="status">{warning}</p>}
+        {warning && <p role="status">{trText(warning)}</p>}
         <div className="mapChoice" aria-live="polite" key={selected}>
           <div>
             <strong>
@@ -355,17 +362,19 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
               {!route &&
                 distanceLabel(current) +
                   " " +
-                  (origin ? "straight line" : "from estimated centre") +
+                  (origin
+                    ? trText("straight line")
+                    : trText("from estimated centre")) +
                   " · "}
               {current.formattedAddress || current.source}
             </small>
           </div>
           {!comparing && (
             <button disabled={!ready} onClick={() => directions(selected)}>
-              Directions
+              {trText("Directions")}
             </button>
           )}
-          {status && <small role="status">{status}</small>}
+          {status && <small role="status">{trText(status)}</small>}
           {comparing && (
             <section className="routeSummary">
               <div className="routeModes" role="group" aria-label="Travel mode">
@@ -378,13 +387,13 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
                       aria-pressed={!!trip && mode === name}
                       onClick={() => choose(name)}
                     >
-                      {name}
+                      {trText(name)}
                       <strong>
                         {trip
                           ? trip.time
                           : trip === null
-                            ? "Unavailable"
-                            : "Finding…"}
+                            ? trText("Unavailable")
+                            : trText("Finding…")}
                       </strong>
                       {trip?.distance}
                     </button>
@@ -392,15 +401,29 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
                 })}
               </div>
               <small>
-                Estimated times exclude live traffic. Routes by OSRM / FOSSGIS.
+                {trText(
+                  "Estimated times exclude live traffic. Routes by OSRM / FOSSGIS.",
+                )}
               </small>
               {route && (
                 <details key={mode}>
-                  <summary>{mode} directions</summary>
+                  <summary>
+                    {trText(mode)} {trText("directions")}
+                  </summary>
                   <ol>
                     {route.steps.map((step, i) => (
                       <li key={i}>
-                        {step.label} <b>{step.length}</b>
+                        {step.label
+                          .split(" · ")
+                          .map((part, index) =>
+                            index
+                              ? part
+                              : /^Take exit \d+$/.test(part)
+                                ? trText("Take exit") + part.slice(9)
+                                : trText(part),
+                          )
+                          .join(" · ")}{" "}
+                        <b>{step.length}</b>
                       </li>
                     ))}
                   </ol>
@@ -424,7 +447,9 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
             {s.distanceKm && (
               <small>
                 {distanceLabel(s)} ·{" "}
-                {origin ? "straight line" : "from estimated centre"}
+                {origin
+                  ? trText("straight line")
+                  : trText("from estimated centre")}
               </small>
             )}
             <div className="row">
@@ -432,21 +457,23 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
                 <a
                   href={"tel:" + s.nationalPhoneNumber.replace(/[^+0-9]/g, "")}
                 >
-                  Call {s.nationalPhoneNumber}
+                  {trText("Call")} {s.nationalPhoneNumber}
                 </a>
               )}
               {Number.isFinite(s.lat) && (
                 <>
-                  <button onClick={() => focusPin(i)}>Show pin</button>
+                  <button onClick={() => focusPin(i)}>
+                    {trText("Show pin")}
+                  </button>
                   <button disabled={!ready} onClick={() => directions(i)}>
-                    Directions
+                    {trText("Directions")}
                   </button>
                 </>
               )}
             </div>
             {s.regularOpeningHours?.weekdayDescriptions?.length ? (
               <details>
-                <summary>Opening hours</summary>
+                <summary>{trText("Opening hours")}</summary>
                 {s.regularOpeningHours.weekdayDescriptions.map((d) => (
                   <p key={d}>{d}</p>
                 ))}
@@ -457,7 +484,8 @@ function ResultsMap({ shops, origin }: { shops: Shops; origin?: Point }) {
       </div>{" "}
       {limit < shops.length && (
         <button onClick={() => setLimit(limit + 20)}>
-          Show more pharmacies ({shops.length - limit} remaining)
+          {trText("Show more pharmacies (")}
+          {shops.length - limit} {trText("remaining)")}
         </button>
       )}
     </>

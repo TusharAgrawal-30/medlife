@@ -299,20 +299,68 @@ export function topicalMatches(
 // Offer printed search terms, not an inferred product or dose. This path also
 // works for products without a tablet strength or a recognised form suffix.
 export function printedSearches(
-  lines: { words: Word[] }[],
+  lines: { words: Word[]; pass?: string }[],
   vocabulary: Set<string>,
   labels: Set<string>,
 ) {
   const scores = new Map<string, { label: string; score: number }>();
   const ignored =
-    /^(?:each|contains|store|tablet[s]?|capsules?|oral|cream|ointment|drops|syrup|suspension|solution|injection|liquid|water|sugar|free|forte|plus|extra|india|health|care|pharma|medical|keep|from|only|after|before|with|apply|children|warning|daily|dose|dosage|take|pain|relief|cold|mint|orange|flavour|powder|spray|dry|cool|film|coated|soft|external|manufacturer|batch|price|expiry)$/i;
+    /^(?:sterile|each|contains|store|tablet[s]?|capsules?|oral|cream|ointment|drops|syrup|suspension|solution|injection|liquid|water|sugar|free|forte|plus|extra|india|health|care|pharma|medical|keep|from|only|after|before|with|apply|children|warning|daily|dose|dosage|take|pain|relief|cold|mint|orange|flavour|powder|spray|dry|cool|film|coated|soft|external|manufacturer|batch|price|expiry)$/i;
   const form =
     /^(?:tablets?|capsules?|syrup|suspension|solution|drops?|injection|infusion|cream|ointment|gel|spray|inhaler|powder|lotion|patch|sachet|granules|shampoo|suppository|respules|liquid|elixir|lozenges?|soap|wash|oil|paste|emulsion|aerosol|vaccine|rotacaps?|nebuliser|mouthwash)$/i;
-  for (const { words } of lines) {
+  // Test consecutive printed words against catalogue names even when the
+  // logo is split over lines. A form suffix is only evidence for a search,
+  // never added to the text that the user sees or submits.
+  const suffixes = [
+    "eyedrop",
+    "eyedrops",
+    "ophthalmicsolution",
+    "drop",
+    "syrup",
+    "cream",
+    "gel",
+    "ointment",
+    "suspension",
+    "solution",
+    "drops",
+    "injection",
+    "inhaler",
+    "lotion",
+    "spray",
+  ];
+  const seen = new Map<string, number>();
+  const formsSeen = new Set<string>();
+  const variants = new Map<string, Set<string>>();
+  for (const { words, pass } of lines) {
+    // Retain printed variant letters only when independent passes agree.
+    if (
+      pass &&
+      words.length === 2 &&
+      words.every((w) => w.confidence >= 65) &&
+      /^[A-Z]{2,4}$/.test(words[1].text) &&
+      !/^(IP|BP|USP|MG|ML|GM|IU)$/.test(words[1].text)
+    ) {
+      const key = labelKey(words[0].text) + " " + words[1].text;
+      if (!variants.has(key)) variants.set(key, new Set());
+      variants.get(key)!.add(pass);
+    }
+    for (const word of words) {
+      if (word.confidence < 60) continue;
+      const key = labelKey(word.text);
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    const text = labelKey(words.map((w) => w.text).join(" ")).replace(
+      /drops$/,
+      "drop",
+    );
+    for (const suffix of suffixes)
+      if (text.endsWith(suffix)) formsSeen.add(suffix);
+  }
+  for (const [index, { words }] of lines.entries()) {
     const tokens = words.map((w) => w.text.replace(/[®™]/g, "").trim());
     for (let i = 0; i < words.length; i++) {
       const token = tokens[i];
-      const next = tokens[i + 1];
+      const fragment = tokens[i + 1];
       const a = words[i].bbox,
         b = words[i + 1]?.bbox;
       const close =
@@ -320,14 +368,14 @@ export function printedSearches(
         b?.x0 === undefined ||
         Math.abs(b.x0 - a.x1) <= Math.max(4, a.y1 - a.y0);
       if (
-        next &&
+        fragment &&
         close &&
         /^[a-z]{2,}$/i.test(token) &&
-        /^[a-z]{2,}$/i.test(next) &&
+        /^[a-z]{2,}$/i.test(fragment) &&
         words[i].confidence >= 45 &&
         words[i + 1].confidence >= 45
       ) {
-        const joined = (token + next).toLowerCase();
+        const joined = (token + fragment).toLowerCase();
         if (
           vocabulary.has(joined) &&
           !vocabulary.has(token.toLowerCase()) &&
@@ -344,6 +392,42 @@ export function printedSearches(
         !/^[a-z][a-z0-9-]*$/i.test(token)
       )
         continue;
+      const below = lines[index + 1]?.words[0];
+      const box = words[0].bbox;
+      const adjacent =
+        words.length === 1 &&
+        box &&
+        lines[index].pass === lines[index + 1]?.pass &&
+        below?.bbox &&
+        below.bbox.y0 >= box.y1 &&
+        below.bbox.y0 - box.y1 < box.y1 - box.y0;
+      const next = words[i + 1] ?? (adjacent ? below : undefined);
+      if (
+        next &&
+        next.confidence >= 65 &&
+        /^[a-z]{2,}$/i.test(next.text) &&
+        !/^(eye|ear|nasal|oral|ophthalmic)$/i.test(next.text) &&
+        !form.test(next.text)
+      ) {
+        const phrase = token + " " + next.text;
+        if (
+          (suffixes.some((s) => labels.has(labelKey(phrase) + s)) ||
+            (formsSeen.size &&
+              words.length === 2 &&
+              (variants.get(labelKey(token) + " " + next.text)?.size ?? 0) >=
+                2)) &&
+          (scores.get(stem)?.score ?? 0) < 200 + words[i].confidence
+        ) {
+          scores.set(stem, { label: phrase, score: 200 + words[i].confidence });
+        }
+      }
+      if (
+        words.length === 1 &&
+        [...formsSeen].some((s) => labels.has(labelKey(token) + s)) &&
+        (scores.get(stem)?.score ?? 0) < 180
+      ) {
+        scores.set(stem, { label: token, score: 180 + words[i].confidence });
+      }
       const span = [token];
       let label = token;
       let exact = false;
@@ -364,7 +448,11 @@ export function printedSearches(
       if (
         !exact &&
         label === token &&
-        (stem.length < 5 || words.length !== 1 || words[i].confidence < 85)
+        (stem.length < 5 ||
+          words.length !== 1 ||
+          words[i].confidence < 85 ||
+          (lines.length > 8 &&
+            ((seen.get(stem) ?? 0) < 2 || !labels.has(stem))))
       )
         continue;
       const score =

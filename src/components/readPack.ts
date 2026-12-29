@@ -1,4 +1,4 @@
-import type { Worker, Line } from "tesseract.js";
+import type { Worker as TesseractWorker, Line } from "tesseract.js";
 import {
   labelKey,
   printedSearches,
@@ -26,18 +26,26 @@ export type ScanKind = "search" | "topical" | "brand" | "ingredient" | "form";
 export type Reading = {
   pass:
     | "combined"
-    | "original"
-    | "straightened"
     | "regions"
+    | "straightened"
+    | "paddle"
+    | "tight"
+    | "original"
     | "colour"
     | "light"
     | "sideways"
-    | "dark";
+    | "dark"
+    | "detail"
+    | "vertical"
+    | "wide";
   lines: string[][];
   score: number;
 };
 
-export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
+async function readPack(
+  worker: TesseractWorker,
+  file: File | HTMLCanvasElement,
+) {
   const image = await decodePack(file);
   const canvas = document.createElement("canvas");
   // Trim empty studio backgrounds before spending the pixel budget on the label.
@@ -47,7 +55,12 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
   preview.height = Math.max(1, Math.round(image.height * ratio));
   const probe = preview.getContext("2d")!;
   probe.drawImage(image, 0, 0, preview.width, preview.height);
-  const pixels = probe.getImageData(0, 0, preview.width, preview.height).data;
+  const previewPixels = probe.getImageData(
+    0,
+    0,
+    preview.width,
+    preview.height,
+  ).data;
   let left = preview.width,
     right = -1,
     top = preview.height,
@@ -56,8 +69,9 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
     for (let x = 0; x < preview.width; x++) {
       const i = (y * preview.width + x) * 4;
       if (
-        pixels[i + 3] < 128 ||
-        Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) > 235
+        previewPixels[i + 3] < 128 ||
+        Math.min(previewPixels[i], previewPixels[i + 1], previewPixels[i + 2]) >
+          235
       )
         continue;
       left = Math.min(left, x);
@@ -107,7 +121,8 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
   const adjacent: Line[] = [];
   const readings: Reading[] = [];
   function record(pass: Reading["pass"], current: Line[]) {
-    lines.push(...current);
+    lines.push(...current.map((line) => ({ ...line, pass })));
+
     // Wrapped headings on the same panel can put concentration on the next line.
     for (let i = 1; i < current.length; i++) {
       const first = current[i - 1],
@@ -249,6 +264,85 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
     b.paragraphs.flatMap((p) => p.lines),
   );
   record("dark", dark);
+  // Enhance local contrast for fine print on curved or shaded packaging.
+  ctx.putImageData(original, 0, 0);
+  const detail = document.createElement("canvas");
+  detail.width = Math.min(canvas.width * 2, 1800);
+  detail.height = Math.min(
+    Math.round((canvas.height * detail.width) / canvas.width),
+    1900,
+  );
+  const dc = detail.getContext("2d", { willReadFrequently: true })!;
+  dc.drawImage(canvas, 0, 0, detail.width, detail.height);
+  const pixels = dc.getImageData(0, 0, detail.width, detail.height);
+  dc.filter = "blur(8px)";
+  dc.drawImage(detail, 0, 0);
+  const background = dc.getImageData(0, 0, detail.width, detail.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    for (let channel = i; channel < i + 3; channel++) {
+      pixels.data[channel] =
+        210 + 2.5 * (pixels.data[channel] - background.data[channel]);
+    }
+  }
+  dc.putImageData(pixels, 0, 0);
+  // Bottle labels can run in either direction.
+  for (const pass of ["detail", "vertical", "wide"] as const) {
+    if (pass === "wide") {
+      if (canvas.height < 1.3 * canvas.width) continue;
+      // Condensed lettering on narrow bottles and cartons. Isolate print
+      // using the red channel to separate blue-green ink from pale paper.
+      detail.width = Math.min(1500, Math.round(canvas.width * 2.25));
+      detail.height = Math.min(1800, Math.round(canvas.height * 1.5));
+      dc.drawImage(canvas, 0, 0, detail.width, detail.height);
+      const channel = dc.getImageData(0, 0, detail.width, detail.height);
+      for (let i = 0; i < channel.data.length; i += 4)
+        channel.data[i + 1] = channel.data[i + 2] = channel.data[i];
+      dc.putImageData(channel, 0, 0);
+    }
+    if (pass === "vertical") {
+      detail.width = canvas.height;
+      detail.height = canvas.width;
+      dc.translate(0, detail.height);
+      dc.rotate(-Math.PI / 2);
+      dc.drawImage(canvas, 0, 0);
+    }
+    const result = await worker.recognize(detail, {}, { blocks: true });
+    record(
+      pass,
+      (result.data.blocks ?? []).flatMap((b) =>
+        b.paragraphs.flatMap((p) => p.lines),
+      ),
+    );
+  }
+  // Rank complete views by agreement across passes. Never stitch together
+  // strengths or rewrite the underlying tokens, even for very noisy labels.
+  const tokens = readings.map(
+    ({ lines }) =>
+      new Set(
+        lines
+          .flat()
+          .map(labelKey)
+          .filter((w) => /^[a-z]{4,}$/.test(w)),
+      ),
+  );
+  for (const [index, reading] of readings.entries()) {
+    for (const word of tokens[index]) {
+      const support = tokens.filter((view) => view.has(word)).length;
+      reading.score += Math.min(9, word.length) * (support - 1);
+    }
+    if (
+      reading.lines.some((row) =>
+        /\b(?:eye|ear|nasal) drops?\b/i.test(row.join(" ")),
+      )
+    )
+      reading.score += 18;
+    reading.score +=
+      reading.lines.filter((row) =>
+        /\b(?:eye drops?|tablets?|capsules?|cream|ointment|syrup|solution|suspension|injection)\b/i.test(
+          row.join(" "),
+        ),
+      ).length * 5;
+  }
   readings.sort((a, b) => b.score - a.score);
   // Preserve each raw pass. Reconcile a confused l/I only with the same
   // printed quantity on the same line in another pass, never from a guess.
@@ -284,7 +378,7 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
 }
 
 export async function suggestPack(
-  lines: Line[],
+  lines: ScanLine[],
   labels: Set<string>,
   vocabulary: () => Promise<Set<string>>,
   adjacent: Line[] = [],
@@ -336,4 +430,127 @@ export async function suggestPack(
   if (generic.length) return { matches: generic, kind: "ingredient" };
   if (forms.length) return { matches: forms, kind: "form" };
   return { matches: searches, kind: "search" };
+}
+
+type ScanLine = Parameters<typeof packMatches>[0][number] & {
+  pass?: string;
+};
+type Region = {
+  text: string;
+  confidence: number;
+  box: { x: number; width: number; y: number; height: number };
+};
+
+async function paddle(image: ImageBitmap) {
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(2, 1450 / Math.max(image.width, image.height));
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const { width, height } = canvas;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(image, 0, 0, width, height);
+  const data = new Uint8Array(
+    ctx.getImageData(0, 0, width, height).data.buffer,
+  );
+  const worker = new Worker("/pack-worker.mjs", { type: "module" });
+  let timer: number | undefined;
+  try {
+    const views = await new Promise<Region[][]>((resolve, reject) => {
+      timer = window.setTimeout(() => reject(Error("OCR timeout")), 45000);
+      worker.onerror = reject;
+      worker.onmessageerror = reject;
+      worker.onmessage = ({ data }) =>
+        data.error ? reject(Error(data.error)) : resolve(data.result);
+      worker.postMessage({ width, height, data }, [data.buffer]);
+    });
+    const readings: Reading[] = [];
+    const lines: ScanLine[] = [];
+    views.forEach((regions, index) => {
+      const pass = (["paddle", "tight", "sideways"] as const)[index];
+      let prev: Region["box"] | undefined;
+      const rows: string[][] = [];
+      let score = 0;
+      for (const { text, confidence, box } of regions) {
+        const tokens = text
+          .trim()
+          .replace(/([A-Z]{3,})(?=[A-Z][a-z])/g, "$1 ")
+          .split(/\s+/)
+          .filter(Boolean);
+        if (!tokens.length) continue;
+        score += confidence ** 4 * Math.min(20, text.length);
+        // OCR may box the numeric value and unit separately. Prefer a
+        // complete printed unit over a run of noisy fragments.
+        if (/\b\d+(?:\.\d+)?\s*(?:mg|mcg|%)/i.test(text))
+          score += 20 * confidence;
+        // A leading zero followed immediately by digits may signal a
+        // lost decimal point. Deprioritize this view without editing it.
+        if (/\b0\d+\s*(?:mg|mcg|%)/i.test(text)) score -= 80;
+        const words = tokens.map((text) => ({
+          text,
+          confidence: 100 * confidence,
+          bbox: { y0: box.y, y1: box.y + box.height },
+        }));
+        // Join neighbouring boxes only on the same baseline within a single view.
+        const h = prev ? Math.min(prev.height, box.height) : 0;
+        if (
+          prev &&
+          box.x > prev.x &&
+          Math.abs(box.x - prev.x - prev.width) < 0.55 * h &&
+          Math.abs(box.y + box.height / 2 - prev.y - prev.height / 2) < 0.32 * h
+        ) {
+          rows[rows.length - 1].push(...tokens);
+          lines[lines.length - 1].words.push(...words);
+        } else {
+          rows.push(tokens);
+          lines.push({ pass, words });
+        }
+        prev = box;
+      }
+      if (
+        rows.length &&
+        !readings.some((r) => JSON.stringify(r.lines) === JSON.stringify(rows))
+      )
+        readings.push({ pass, lines: rows, score });
+    });
+    return { lines, readings };
+  } finally {
+    clearTimeout(timer);
+    worker.terminate();
+  }
+}
+
+export async function scanImage(
+  file: File | HTMLCanvasElement,
+  script = "eng",
+) {
+  if (script === "eng") {
+    const image = await decodePack(file);
+    try {
+      const result = await paddle(image);
+      if (result.readings.length) return { ...result, adjacent: [] };
+    } catch {
+      // Older browsers may lack module workers or WASM SIMD.
+    } finally {
+      image.close();
+    }
+  }
+  const { createWorker } = await import("tesseract.js");
+  const root = location.origin + "/ocr";
+  const worker = await createWorker(
+    script === "eng" ? "eng" : ["eng", script],
+    1,
+    {
+      workerPath: root + "/worker.min.js",
+      corePath: root,
+      langPath: root,
+      workerBlobURL: false,
+    },
+  );
+  try {
+    return await readPack(worker, file);
+  } finally {
+    await worker.terminate();
+  }
 }

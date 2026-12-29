@@ -1,4 +1,6 @@
 "use client";
+import { useCopy } from "@/context/LanguageContext";
+
 import { useState, useRef, useEffect } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { BrandSearch } from "./BrandSearch";
@@ -12,6 +14,7 @@ import { ScanPack } from "./ScanPack";
 type Shops = Awaited<ReturnType<typeof places>>;
 
 export function Nearby({ q }: { q: string }) {
+  const trText = useCopy();
   const { lang } = useLanguage();
   const locateLabel = {
     en: "Use my location",
@@ -110,13 +113,11 @@ export function Nearby({ q }: { q: string }) {
 
   return (
     <section className="nearby">
-      <h2>Local pharmacies</h2>
+      <h2>{trText("Local pharmacies")}</h2>
       <p>
-        Find pharmacies within 5 km of your location or an approximate city or
-        PIN centre. Serper receives the search centre rounded to three decimal
-        places. OpenStreetMap loads the visible map area. Choosing directions
-        shares your starting point and destination with the FOSSGIS routing
-        service.
+        {trText(
+          "Find pharmacies within 5 km of your location or an approximate city or PIN centre. Serper receives the search centre rounded to three decimal places. OpenStreetMap loads the visible map area. Choosing directions shares your starting point and destination with the FOSSGIS routing service.",
+        )}
       </p>
       <p>
         <small>
@@ -125,9 +126,9 @@ export function Nearby({ q }: { q: string }) {
             target="_blank"
             rel="noreferrer"
           >
-            © OpenStreetMap contributors
+            {trText("© OpenStreetMap contributors")}
           </a>{" "}
-          · Jan Aushadhi directory ·{" "}
+          {trText("· Jan Aushadhi directory ·")}{" "}
           <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">
             GeoNames
           </a>
@@ -136,23 +137,24 @@ export function Nearby({ q }: { q: string }) {
       <div className="row">
         <button onClick={locate}>{locateLabel}</button>
       </div>
-      <p role="status">{result?.info}</p>
+      <p role="status">{result && trText(result.info)}</p>
       {!!result?.shops.length && (
         <>
           <h3>
             {result.shops.length}{" "}
-            {result.shops.length === 1 ? "pharmacy" : "pharmacies"}{" "}
-            {gps ? "near you" : "near " + result.area}
+            {trText(result.shops.length === 1 ? "pharmacy" : "pharmacies")}{" "}
+            {gps ? trText("near you") : trText("near") + " " + result.area}
           </h3>
           <p>
-            Green pins show local shops and purple pins show Jan Aushadhi
-            Kendras. Call ahead to confirm stock and hours.
+            {trText(
+              "Green pins show local shops and purple pins show Jan Aushadhi Kendras. Call ahead to confirm stock and hours.",
+            )}
           </p>
           <PharmacyResults shops={result.shops} origin={gps?.origin} />
         </>
       )}
       <section className="stock">
-        <h3>Check a medicine</h3>
+        <h3>{trText("Check a medicine")}</h3>
         <ScanPack
           choose={(v) => {
             setTerm(v);
@@ -171,18 +173,19 @@ export function Nearby({ q }: { q: string }) {
 
             value={term}
             maxLength={120}
-            aria-label="Medicine name"
+            aria-label={trText("Medicine name")}
             placeholder="e.g. Dolo 650"
             onChange={(e) => {
               setTerm(e.target.value);
               setMedicine("");
             }}
           />
-          <button disabled={!term.trim()}>Find listings</button>
+          <button disabled={!term.trim()}>{trText("Find listings")}</button>
         </form>
         <small>
-          Only submit the medicine name. Serper searches Indian pharmacy
-          websites. Call the shop to confirm local stock.
+          {trText(
+            "Only submit the medicine name. Serper searches Indian pharmacy websites. Call the shop to confirm local stock.",
+          )}
         </small>
       </section>
       {medicine && <BrandSearch compact key={medicine} q={medicine} />}

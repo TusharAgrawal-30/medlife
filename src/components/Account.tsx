@@ -1,4 +1,6 @@
 "use client";
+import { useCopy } from "@/context/LanguageContext";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -8,6 +10,7 @@ import { LANGUAGE_LABELS, Language } from "@/i18n/translations";
 import { Actions } from "./Home";
 import Link from "next/link";
 export function Dashboard({ name }: { name: string }) {
+  const trText = useCopy();
   const { data, status } = useData<{
     medicines: number;
     schemes: number;
@@ -18,21 +21,24 @@ export function Dashboard({ name }: { name: string }) {
   }>("dashboard/stats");
   return (
     <>
-      <h1>Welcome{name ? ", " + name : ""}</h1>
+      <h1>
+        {trText("Welcome")}
+        {name ? ", " + name : ""}
+      </h1>
       <Actions />
       {status}
       {data && (
         <>
           <div className="gridset">
             <Link className="tile" href="/saved">
-              {data.medicines} saved medicines
+              {data.medicines} {trText("saved medicines")}
             </Link>
             <Link className="tile" href="/saved">
-              {data.schemes} saved schemes
+              {data.schemes} {trText("saved schemes")}
             </Link>
           </div>
-          <h2>Recently saved</h2>
-          {!data.recent.length && <p>No saves yet.</p>}
+          <h2>{trText("Recently saved")}</h2>
+          {!data.recent.length && <p>{trText("No saves yet.")}</p>}
           {data.recent.map((r) => (
             <article key={r.item.id}>
               <Link href={"/" + r.item.kind + "/" + r.item.id}>
@@ -55,6 +61,7 @@ export function Account({
   name: string;
   email: string;
 }) {
+  const trText = useCopy();
   const router = useRouter(),
     navigate = (url: string) => {
       router.replace(url);
@@ -75,13 +82,13 @@ export function Account({
     repeat: string;
   }>();
   const title: Record<string, string> = {
-    login: "Sign in",
-    register: "Create account",
-    forgot: "Send reset link",
-    reset: "Update password",
-    profile: "Edit profile",
-    settings: "Account settings",
-    confirm: "Confirm email",
+    login: trText("Sign in"),
+    register: trText("Create account"),
+    forgot: trText("Send reset link"),
+    reset: trText("Update password"),
+    profile: trText("Edit profile"),
+    settings: trText("Account settings"),
+    confirm: trText("Confirm email"),
   };
   return (
     <article className="max-w-md mx-auto">
@@ -117,20 +124,20 @@ export function Account({
                 navigate("/dashboard");
             },
             ["register", "forgot"].includes(mode)
-              ? "Check your email for a link"
-              : "Success",
+              ? trText("Check your email for a link")
+              : trText("Success"),
           ),
         )}
       >
         {mode === "profile" && (
           <label>
-            Display name
+            {trText("Display name")}
             <input required defaultValue={name} {...register("name")} />
           </label>
         )}
         {["login", "register", "forgot"].includes(mode) && (
           <label>
-            Email
+            {trText("Email")}
             <input
               type="email"
               autoComplete="email"
@@ -142,7 +149,7 @@ export function Account({
         )}
         {["login", "register", "reset"].includes(mode) && (
           <label>
-            Password
+            {trText("Password")}
             <input
               type={visible ? "text" : "password"}
               autoComplete={
@@ -157,17 +164,18 @@ export function Account({
         )}
         {["register", "reset"].includes(mode) && (
           <label>
-            Confirm password
+            {trText("Confirm password")}
             <input
               required
               type={visible ? "text" : "password"}
               autoComplete="new-password"
               {...register("repeat", {
                 validate: (v) =>
-                  v === getValues("password") || "Passwords do not match",
+                  v === getValues("password") ||
+                  trText("Passwords do not match"),
               })}
             />
-            <small>Use at least 10 characters.</small>
+            <small>{trText("Use at least 10 characters.")}</small>
             {errors.repeat && <p role="alert">{errors.repeat.message}</p>}
           </label>
         )}
@@ -178,13 +186,14 @@ export function Account({
               checked={visible}
               onChange={(e) => reveal(e.target.checked)}
             />{" "}
-            Show password
+            {trText("Show password")}
           </label>
         )}
         {sent && (
           <p role="status">
-            Check your inbox and spam folder for the link. Open it in this
-            browser to continue.
+            {trText(
+              "Check your inbox and spam folder for the link. Open it in this browser to continue.",
+            )}
           </p>
         )}
         {mode !== "settings" && (
@@ -195,7 +204,7 @@ export function Account({
         {mode === "settings" ? (
           <>
             <fieldset>
-              <legend>Language / भाषा / ಭಾಷೆ</legend>
+              <legend>{trText("Language")}</legend>
               <div className="row">
                 {Object.entries(LANGUAGE_LABELS).map(([key, label]) => (
                   <button
@@ -209,27 +218,39 @@ export function Account({
                 ))}
               </div>
             </fieldset>
-            <Link href="/profile">Edit profile</Link>
-            <Link href="/reset">Change password</Link>
+            <Link href="/profile">{trText("Edit profile")}</Link>
+            <Link href="/reset">{trText("Change password")}</Link>
             <button
               type="button"
               onClick={() =>
                 run(() => api("user/preferences", "PATCH", { language: lang }))
               }
             >
-              Set {lang.toUpperCase()} as account language
+              {trText("Set account language")}
             </button>
           </>
         ) : (
           mode !== "profile" && (
             <>
-              {mode !== "login" && <Link href="/login">Sign in</Link>}
-              <Link href="/register">Register</Link>
-              <Link href="/forgot">Forgot password?</Link>
+              {mode !== "login" && (
+                <Link href="/login">{trText("Sign in")}</Link>
+              )}
+              <Link href="/register">{trText("Register")}</Link>
+              <Link href="/forgot">{trText("Forgot password?")}</Link>
             </>
           )
         )}
       </div>
     </article>
+  );
+}
+export function SavedHeading({ section }: { section?: string }) {
+  const {
+    t: { nav },
+  } = useLanguage();
+  return section ? (
+    <h2>{section === "schemes" ? nav.schemes : nav.medicines}</h2>
+  ) : (
+    <h1>{nav.saved}</h1>
   );
 }

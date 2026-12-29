@@ -1,5 +1,6 @@
 "use client";
-import { useMedicineText } from "@/i18n/medicine";
+import { useCopy } from "@/context/LanguageContext";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
@@ -14,11 +15,11 @@ export function BrandSearch({
   q: string;
   compact?: boolean;
 }) {
+  const trText = useCopy();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState("asc");
   const [choice, setChoice] = useState("");
   const { lang } = useLanguage();
-  const msg = useMedicineText();
   const { data, status } = useData<Awaited<ReturnType<typeof brandProducts>>>(
     "india/brands?" + new URLSearchParams({ q, page: String(page), sort }),
   );
@@ -27,7 +28,7 @@ export function BrandSearch({
   );
   const reviewedList = reviewed.data?.length ? (
     <section>
-      <h2>{msg("Reviewed medicines")}</h2>
+      <h2>{trText("Reviewed medicines")}</h2>
       {reviewed.data.map((item) => (
         <p key={item.id}>
           <Link href={"/medicines/" + item.id}>
@@ -51,12 +52,12 @@ export function BrandSearch({
       <>
         {reviewedList ?? (
           <p role="status">
-            {msg("No matching medicine found")} · {q}
+            {trText("No matching medicine found")} · {q}
           </p>
         )}
         {data.suggestion && (
           <p>
-            {msg("Did you mean")}{" "}
+            {trText("Did you mean")}{" "}
             <Link href={"/medicines?q=" + encodeURIComponent(data.suggestion)}>
               {data.suggestion}
             </Link>
@@ -86,7 +87,7 @@ export function BrandSearch({
         </h2>
         {data.count > 1 && (
           <select
-            aria-label={msg("Sort medicines")}
+            aria-label={trText("Sort medicines")}
             value={sort}
             onChange={(e) => {
               go(1);
@@ -100,7 +101,7 @@ export function BrandSearch({
       </div>
       {!compact && (
         <p>
-          {msg("Check the ingredients and strength against your pack.")}{" "}
+          {trText("Check the ingredients and strength against your pack.")}{" "}
           <a
             href={
               "https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products"
@@ -108,7 +109,7 @@ export function BrandSearch({
             target="_blank"
             rel="noreferrer"
           >
-            {msg("Directory source ↗")}
+            {trText("Directory source ↗")}
           </a>
         </p>
       )}
@@ -116,14 +117,14 @@ export function BrandSearch({
         <p>
           <select
             className="brandSelect"
-            aria-label={msg("Medicine brand")}
+            aria-label={trText("Medicine brand")}
             value={choice}
             onChange={(e) => setChoice(e.target.value)}
           >
             <option value="">
               {compact
-                ? msg("Choose your medicine brand")
-                : msg("All medicines on this page")}
+                ? trText("Choose your medicine brand")
+                : trText("All medicines on this page")}
             </option>
             {names.map((name) => (
               <option key={name}>{name}</option>
@@ -153,11 +154,11 @@ export function BrandSearch({
                 <small>{maker}</small>
                 {detail && (
                   <Link href={"/medicines/" + detail.id}>
-                    {msg("View details →")}
+                    {trText("View details →")}
                   </Link>
                 )}
                 <details>
-                  <summary>{msg("Find at Indian pharmacies")}</summary>
+                  <summary>{trText("Find at Indian pharmacies")}</summary>
                   <PharmacyLinks name={name} />
                 </details>
               </article>
@@ -169,14 +170,14 @@ export function BrandSearch({
       {data.count > 12 && (
         <div>
           <button disabled={page === 1} onClick={() => go(page - 1)}>
-            ← {msg("Previous")}
+            {trText("← Previous")}
           </button>{" "}
           {page} / {Math.ceil(data.count / 12)}{" "}
           <button
             disabled={page * 12 >= data.count}
             onClick={() => go(page + 1)}
           >
-            {msg("Next")} →
+            {trText("Next →")}
           </button>
         </div>
       )}

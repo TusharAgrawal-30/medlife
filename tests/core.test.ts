@@ -589,16 +589,88 @@ test("pharmacy links keep the brand, strength, and dosage form together", () => 
 
 import { comparisonForm } from "../src/services/products";
 test("directory comparisons require explicit strengths and unambiguous pack forms", () => {
-  assert.equal(comparisonForm(["Example Cream", "Ingredient (1% w/w)", "Maker"]), "cream");
-  assert.equal(comparisonForm(["Example Shampoo", "Ingredient (2% w/v)", "Maker"]), "shampoo");
-  assert.equal(comparisonForm(["Example 2% Cream", "Ingredient (1% w/w)", "Maker"]), undefined);
-  assert.equal(comparisonForm(["Example Cream", "Ingredient (1%)", "Maker"]), undefined);
-  assert.equal(comparisonForm(["Example SR Capsule", "Ingredient (10mg)", "Maker"]), undefined);
-  assert.equal(comparisonForm(["Example Drops", "Ingredient (10mg/ml)", "Maker"]), undefined);
+  assert.equal(
+    comparisonForm(["Example Cream", "Ingredient (1% w/w)", "Maker"]),
+    "cream",
+  );
+  assert.equal(
+    comparisonForm(["Example Shampoo", "Ingredient (2% w/v)", "Maker"]),
+    "shampoo",
+  );
+  assert.equal(
+    comparisonForm(["Example 2% Cream", "Ingredient (1% w/w)", "Maker"]),
+    undefined,
+  );
+  assert.equal(
+    comparisonForm(["Example Cream", "Ingredient (1%)", "Maker"]),
+    undefined,
+  );
+  assert.equal(
+    comparisonForm(["Example SR Capsule", "Ingredient (10mg)", "Maker"]),
+    undefined,
+  );
+  assert.equal(
+    comparisonForm(["Example Drops", "Ingredient (10mg/ml)", "Maker"]),
+    undefined,
+  );
 });
 
 test("OCR joins neighbouring brand fragments only with catalogue evidence", () => {
-  const words = [{ text: "Velo", confidence: 85 }, { text: "rana", confidence: 82 }];
-  assert.deepEqual(printedSearches([{ words }], new Set(["velorana"]), new Set()), ["velorana"]);
+  const words = [
+    { text: "Velo", confidence: 85 },
+    { text: "rana", confidence: 82 },
+  ];
+  assert.deepEqual(
+    printedSearches([{ words }], new Set(["velorana"]), new Set()),
+    ["velorana"],
+  );
   assert.deepEqual(printedSearches([{ words }], new Set(), new Set()), []);
+});
+
+test("Apollo fallback avoids blocked deep links without changing product matches", () => {
+  assert.equal(
+    storeSearchUrl("apollopharmacy.in", "Example 10 mg Tablet"),
+    "https://www.apollopharmacy.in/",
+  );
+});
+
+test("split labels support a search without inventing a dose or suggesting packaging text", () => {
+  const line = (text: string, y0: number) => ({
+    words: [{ text, confidence: 92, bbox: { y0, y1: y0 + 20 } }],
+  });
+  const words = new Set(["example", "sterile", "fragment"]);
+  const labels = new Set(["examplepluseyedrop"]);
+  const noise = Array.from({ length: 10 }, (_, i) =>
+    line("fragment", 100 + i * 30),
+  );
+  assert.deepEqual(
+    printedSearches(
+      [line("Example", 0), line("Plus", 25), line("Sterile", 56), ...noise],
+      words,
+      labels,
+    ),
+    ["Example Plus"],
+  );
+  assert.deepEqual(printedSearches(noise, words, labels), []);
+});
+test("do not append half of a dosage form to a search name", () => {
+  const line = (text: string, y0: number) => ({
+    words: text
+      .split(" ")
+      .map((text) => ({ text, confidence: 93, bbox: { y0, y1: y0 + 18 } })),
+  });
+  const labels = new Set(["exampleeyedrop"]);
+  const words = new Set(["example"]);
+  assert.deepEqual(
+    printedSearches([line("Example", 0), line("Eye Drops", 20)], words, labels),
+    ["Example"],
+  );
+  const passes = ["original", "detail"].map((pass) => ({
+    ...line("Example XY", 0),
+    pass,
+  }));
+  assert.deepEqual(
+    printedSearches([...passes, line("Eye Drops", 20)], words, labels),
+    ["Example XY"],
+  );
 });

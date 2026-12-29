@@ -10,3 +10,17 @@ for (const path of [
   ),
 ])
   await copyFile("node_modules/" + path, "public/ocr/" + path.split("/").pop());
+for (const filename of [
+  "ort.wasm.min.mjs",
+  "ort-wasm-simd-threaded.mjs",
+  "ort-wasm-simd-threaded.wasm",
+]) {
+  await copyFile(
+    "node_modules/onnxruntime-web/dist/" + filename,
+    "public/ocr/" + filename,
+  );
+}
+await copyFile(
+  "node_modules/paddleocr/dist/index.mjs",
+  "public/ocr/paddle.mjs",
+);

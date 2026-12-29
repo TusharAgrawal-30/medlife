@@ -32,7 +32,7 @@ try {
     ],
   ]) {
     await page.goto(base);
-    await page.getByRole("combobox", { name: "Language" }).selectOption(lang);
+    await page.locator("header select").selectOption(lang);
     await page.getByRole("button", { name: open, exact: true }).click();
     const modal = page.getByRole("dialog");
     await modal.getByRole("status").filter({ hasText: denied }).waitFor();
@@ -42,13 +42,45 @@ try {
       (label) => document.activeElement?.getAttribute("aria-label") === label,
       search,
     );
+    await page.goto(base + "/schemes");
+    const cards = page.locator("main article");
+    const first = cards.first();
+    await first.locator("h3").waitFor();
+    const script = lang === "hi" ? /[\u0900-\u097f]/ : /[\u0c80-\u0cff]/;
+    for (const card of await cards.all()) {
+      for (const selector of [
+        "small",
+        "h3",
+        "button.listen",
+        "button:last-child",
+      ]) {
+        assert.match(await card.locator(selector).first().innerText(), script);
+      }
+    }
+    await page.locator(".filters summary").click();
+    await page
+      .locator(".filters select")
+      .first()
+      .selectOption("Adolescent health");
+    await page.waitForFunction(
+      () => document.querySelectorAll("main article").length === 1,
+    );
+    await first.locator("h3 a").click();
+    await page.locator(".criterion").first().waitFor();
+    assert.match(await page.locator(".criterion").first().innerText(), script);
+    await page.locator(".backResults").click();
+    await page.locator(".filters").waitFor({ state: "attached" });
+    assert.equal(
+      await page.locator(".filters select").first().inputValue(),
+      "Adolescent health",
+    );
     await page.goto(base + "/availability");
     const area = page.locator(".nearby:visible");
     await area.getByRole("button", { name: near, exact: true }).click();
     await area.getByRole("status").filter({ hasText: kdenied }).waitFor();
-    await page.getByLabel("City or PIN code").fill("517325");
+    await page.locator("form.search input").fill("517325");
     await page.locator("form.search button").click();
-    await area.getByRole("button", { name: /Jan Aushadhi/ }).click();
+    await area.getByRole("button", { name: /जन औषधि|ಜನ ಔಷಧಿ/ }).click();
     await area.locator("article").first().waitFor();
     assert.ok(
       await page.evaluate(

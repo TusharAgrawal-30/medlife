@@ -29,15 +29,15 @@ try {
       "EXP 12/2029",
       "Store below 25 C",
     ].forEach((line, i) => ctx.fillText(line, 46, 77 + 96 * i));
+    ctx.font = "22px Arial";
+    ctx.fillText("0.25 mg/5 ml", 48, 502);
     return c.toDataURL().split(",")[1];
   });
-  await page
-    .locator(".scanPack input[type=file]")
-    .setInputFiles({
-      name: "scan.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(bytes, "base64"),
-    });
+  await page.locator(".scanPack input[type=file]").setInputFiles({
+    name: "scan.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(bytes, "base64"),
+  });
   const clear = page.getByRole("button", { name: "Clear scan" });
   await clear.waitFor({ timeout: 60000 });
   await page.waitForFunction(
@@ -60,7 +60,13 @@ try {
     "Store",
   ])
     assert.ok(tokens.includes(word), word);
-  assert.equal(tokens.filter((w) => w === "ml").length, 2);
+  assert.match(tokens.join(" ").replace(/\s/g, ""), /0\.25mg\/5ml/);
+  assert.ok(
+    requests.some(([, url]) =>
+      url.endsWith("/models/en_PP-OCRv5_mobile_rec.onnx"),
+    ),
+  );
+  assert.ok(!requests.some(([, url]) => url.includes("eng.traineddata")));
   for (const word of ["Velora", "Syrup"])
     await words.getByRole("button", { name: word, exact: true }).click();
   assert.equal(

@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import dynamic from "next/dynamic";
 import { current, Failure } from "@/services/auth";
 import { Directory, Results, Detail } from "@/components/Directory";
-import { Account, Dashboard } from "@/components/Account";
+import { SavedHeading, Account, Dashboard } from "@/components/Account";
 const Admin = dynamic(() => import("@/components/Admin"));
 export default async function Page({
   params,
@@ -107,10 +107,10 @@ export default async function Page({
   if (p === "saved")
     return (
       <>
-        <h1>Saved items</h1>
+        <SavedHeading />
         {["medicines", "schemes"].map((k) => (
           <section key={k}>
-            <h2>{k}</h2>
+            <SavedHeading section={k} />
             <Results path={"saved/" + k} saved />
           </section>
         ))}
