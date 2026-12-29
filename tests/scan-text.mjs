@@ -33,7 +33,19 @@ try {
     ctx.fillText("0.25 mg/5 ml", 48, 502);
     return c.toDataURL().split(",")[1];
   });
-  await page.locator(".scanPack input[type=file]").setInputFiles({
+  // Start the real picker with no image selected. All three downloads must
+  // begin before selection, and recognition must reuse that same worker.
+  const assets = [
+    "/models/PP-OCRv5_mobile_det.onnx",
+    "/models/en_PP-OCRv5_mobile_rec.onnx",
+    "/ocr/ort-wasm-simd-threaded.wasm",
+  ];
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    ...assets.map((path) => page.waitForRequest("**" + path)),
+    page.getByRole("button", { name: "Choose photo" }).click(),
+  ]);
+  await chooser.setFiles({
     name: "scan.png",
     mimeType: "image/png",
     buffer: Buffer.from(bytes, "base64"),
@@ -61,11 +73,8 @@ try {
   ])
     assert.ok(tokens.includes(word), word);
   assert.match(tokens.join(" ").replace(/\s/g, ""), /0\.25mg\/5ml/);
-  assert.ok(
-    requests.some(([, url]) =>
-      url.endsWith("/models/en_PP-OCRv5_mobile_rec.onnx"),
-    ),
-  );
+  for (const path of assets)
+    assert.equal(requests.filter(([, url]) => url.endsWith(path)).length, 1);
   assert.ok(!requests.some(([, url]) => url.includes("eng.traineddata")));
   for (const word of ["Velora", "Syrup"])
     await words.getByRole("button", { name: word, exact: true }).click();

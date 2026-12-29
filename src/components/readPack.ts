@@ -453,6 +453,26 @@ export class ScanSession {
   private idle?: number;
   private cancel?: () => void;
 
+  private getWorker() {
+    return (this.worker ??= new Worker("/pack-worker.mjs", {
+      type: "module",
+    }));
+  }
+
+  prepare() {
+    if (this.worker) return;
+    try {
+      const worker = this.getWorker();
+      worker.onerror = () => this.dispose();
+      worker.postMessage({ type: "prepare" });
+      // The picker can close without returning a file.
+      this.idle = window.setTimeout(() => this.dispose(), 60000);
+    } catch {
+      // Keep the camera and file picker usable without module workers.
+      this.dispose();
+    }
+  }
+
   dispose() {
     clearTimeout(this.idle);
     this.worker?.terminate();
@@ -464,9 +484,7 @@ export class ScanSession {
   async recognize(width: number, height: number, data: Uint8Array) {
     if (this.cancel) this.dispose();
     clearTimeout(this.idle);
-    const worker = (this.worker ??= new Worker("/pack-worker.mjs", {
-      type: "module",
-    }));
+    const worker = this.getWorker();
     let timer: number | undefined;
     try {
       const result = await new Promise<Region[][]>((resolve, reject) => {

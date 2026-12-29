@@ -4,29 +4,45 @@ import { PaddleOcrService } from "./ocr/paddle.mjs";
 ort.env.logLevel = "error";
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL("./ocr/", self.location.href).href;
-async function asset(name) {
-  const response = await fetch("/models/" + name);
+async function asset(name, directory = "/models/") {
+  const response = await fetch(directory + name);
   if (!response.ok) throw Error("Missing model asset");
   return name.endsWith(".json") ? response.json() : response.arrayBuffer();
 }
 
 let model;
 async function loadModel() {
-  const [det, rec, charactersDictionary] = await Promise.all([
+  // Otherwise ONNX Runtime starts its download only after both models arrive.
+  const [det, rec, charactersDictionary, runtime] = await Promise.all([
     asset("PP-OCRv5_mobile_det.onnx"),
     asset("en_PP-OCRv5_mobile_rec.onnx"),
     asset("characters.json"),
+    asset("ort-wasm-simd-threaded.wasm", "/ocr/"),
   ]);
-  return PaddleOcrService.createInstance({
-    ort,
-    modelPreset: "PP-OCRv5_mobile",
-    detection: { modelBuffer: det, boxScoreThreshold: 0.48 },
-    recognition: { modelBuffer: rec, charactersDictionary },
-  });
+  ort.env.wasm.wasmBinary = runtime;
+  try {
+    return await PaddleOcrService.createInstance({
+      ort,
+      modelPreset: "PP-OCRv5_mobile",
+      detection: { modelBuffer: det, boxScoreThreshold: 0.48 },
+      recognition: { modelBuffer: rec, charactersDictionary },
+    });
+  } finally {
+    delete ort.env.wasm.wasmBinary;
+  }
 }
 
 // Only retain model sessions. All pixel buffers and OCR output are per message.
 self.onmessage = async ({ data }) => {
+  if (data.type === "prepare") {
+    // A scan can join this promise. Only image messages get a reply.
+    try {
+      await (model ??= loadModel());
+    } catch {
+      model = undefined;
+    }
+    return;
+  }
   try {
     const engine = await (model ??= loadModel());
     const tight = await engine.recognize(data, {

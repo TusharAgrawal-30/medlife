@@ -67,6 +67,9 @@ export function ScanPack({
     startLive ? "live" : "idle",
   );
   useEffect(() => {
+    if (mode === "live" && script === "eng") session.prepare();
+  }, [mode, script, session]);
+  useEffect(() => {
     if (mode !== "live") return;
     const player = video.current!;
     let disposed = false;
@@ -374,7 +377,10 @@ export function ScanPack({
             <button
               type="button"
               disabled={busy}
-              onClick={() => input.current?.click()}
+              onClick={() => {
+                if (script === "eng") session.prepare();
+                input.current?.click();
+              }}
             >
               {copy.choose}
             </button>
