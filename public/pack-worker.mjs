@@ -10,29 +10,54 @@ async function asset(name) {
   return name.endsWith(".json") ? response.json() : response.arrayBuffer();
 }
 
+let model;
+async function loadModel() {
+  const [det, rec, charactersDictionary] = await Promise.all([
+    asset("PP-OCRv5_mobile_det.onnx"),
+    asset("en_PP-OCRv5_mobile_rec.onnx"),
+    asset("characters.json"),
+  ]);
+  return PaddleOcrService.createInstance({
+    ort,
+    modelPreset: "PP-OCRv5_mobile",
+    detection: { modelBuffer: det, boxScoreThreshold: 0.48 },
+    recognition: { modelBuffer: rec, charactersDictionary },
+  });
+}
+
+// Only retain model sessions. All pixel buffers and OCR output are per message.
 self.onmessage = async ({ data }) => {
   try {
-    const [det, rec, charactersDictionary] = await Promise.all([
-      asset("PP-OCRv5_mobile_det.onnx"),
-      asset("en_PP-OCRv5_mobile_rec.onnx"),
-      asset("characters.json"),
-    ]);
-    const engine = await PaddleOcrService.createInstance({
-      ort,
-      modelPreset: "PP-OCRv5_mobile",
-      detection: { modelBuffer: det, boxScoreThreshold: 0.48 },
-      recognition: { modelBuffer: rec, charactersDictionary },
+    const engine = await (model ??= loadModel());
+    const tight = await engine.recognize(data, {
+      detection: { unclipRatio: 1.12, maxSideLength: 736 },
     });
-    // Tight boxes reduce interference from neighbouring lines on dense labels.
-    const result = [
-      await engine.recognize(data),
-      await engine.recognize(data, {
-        detection: { unclipRatio: 1.12, maxSideLength: 736 },
-      }),
-    ];
+    // Clean, short labels usually need just one pass. Keep the full-size
+    // pass for dense labels, small type and uncertain characters.
+    const clear =
+      tight.length >= 1 &&
+      tight.length <= 8 &&
+      tight.every(
+        (r) => r.confidence > 0.97 && r.box.height >= 36 && r.text.trim(),
+      );
+    const result = [clear ? [] : await engine.recognize(data), tight];
     // Side panels on bottles often print the name vertically.
     const { width, height } = data;
-    if (height > width * 1.3) {
+    // Skip a third inference when both views agree on a horizontal
+    // dosage form and there is no detected vertical text panel.
+    const horizontal = result.every((view) =>
+      view.some(
+        ({ text, confidence }) =>
+          confidence > 0.9 &&
+          /\b(syrup|suspension|drops?|solution|tablets?|capsules?|cream|ointment|injection|inhaler|spray|lotion)\b/i.test(
+            text,
+          ),
+      ),
+    );
+    const vertical = result.some((view) =>
+      view.some(({ box }) => box.height > box.width * 1.8),
+    );
+    if (height > width * 1.3 && !clear && (!horizontal || vertical)) {
       const src = new Uint32Array(data.data.buffer);
       const rotated = new Uint32Array(width * height);
       for (let y = 0; y < height; y++)

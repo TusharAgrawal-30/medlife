@@ -6,6 +6,7 @@ import {
   packMatches,
   ingredientMatches,
   formCandidates,
+  variantHint,
 } from "@/services/scan";
 
 async function decodePack(file: File | HTMLCanvasElement) {
@@ -382,7 +383,7 @@ export async function suggestPack(
   labels: Set<string>,
   vocabulary: () => Promise<Set<string>>,
   adjacent: Line[] = [],
-): Promise<{ matches: string[]; kind: ScanKind }> {
+): Promise<{ matches: string[]; kind: ScanKind; spellingHint?: boolean }> {
   const topical = topicalMatches([...lines, ...adjacent], labels);
 
   const matches = packMatches(lines, labels);
@@ -413,7 +414,8 @@ export async function suggestPack(
   );
   const generic = ingredientMatches(headings, labels);
   const forms = formCandidates(lines, labels);
-  const searches = printedSearches(lines, await vocabulary(), labels);
+  const words = await vocabulary();
+  const searches = printedSearches(lines, words, labels);
   // A partial heading such as "Ingredient Tablets" must never outrank
   // the same ingredient with its printed strength and unit.
   const full = searches.filter(
@@ -429,7 +431,11 @@ export async function suggestPack(
   if (topical.length) return { matches: topical, kind: "topical" };
   if (generic.length) return { matches: generic, kind: "ingredient" };
   if (forms.length) return { matches: forms, kind: "form" };
-  return { matches: searches, kind: "search" };
+  return {
+    matches: searches.length ? searches : variantHint(lines, labels, words),
+    spellingHint: !searches.length,
+    kind: "search",
+  };
 }
 
 type ScanLine = Parameters<typeof packMatches>[0][number] & {
@@ -441,7 +447,51 @@ type Region = {
   box: { x: number; width: number; y: number; height: number };
 };
 
-async function paddle(image: ImageBitmap) {
+// One session per scanner, with bounded lifetime and no shared scan results.
+export class ScanSession {
+  private worker?: Worker;
+  private idle?: number;
+  private cancel?: () => void;
+
+  dispose() {
+    clearTimeout(this.idle);
+    this.worker?.terminate();
+    this.worker = undefined;
+    this.cancel?.();
+    this.cancel = undefined;
+  }
+
+  async recognize(width: number, height: number, data: Uint8Array) {
+    if (this.cancel) this.dispose();
+    clearTimeout(this.idle);
+    const worker = (this.worker ??= new Worker("/pack-worker.mjs", {
+      type: "module",
+    }));
+    let timer: number | undefined;
+    try {
+      const result = await new Promise<Region[][]>((resolve, reject) => {
+        this.cancel = () =>
+          reject(new DOMException("Scan cancelled", "AbortError"));
+        timer = window.setTimeout(() => reject(Error("OCR timeout")), 45000);
+        worker.onerror = reject;
+        worker.onmessageerror = reject;
+        worker.onmessage = ({ data }) =>
+          data.error ? reject(Error(data.error)) : resolve(data.result);
+        worker.postMessage({ width, height, data }, [data.buffer]);
+      });
+      this.idle = window.setTimeout(() => this.dispose(), 60000);
+      return result;
+    } catch (error) {
+      if (this.worker === worker) this.dispose();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      worker.onerror = worker.onmessageerror = worker.onmessage = null;
+      if (this.worker === worker) this.cancel = undefined;
+    }
+  }
+}
+async function paddle(image: ImageBitmap, session: ScanSession) {
   const canvas = document.createElement("canvas");
   const scale = Math.min(2, 1450 / Math.max(image.width, image.height));
   canvas.width = Math.max(1, Math.round(image.width * scale));
@@ -454,83 +504,72 @@ async function paddle(image: ImageBitmap) {
   const data = new Uint8Array(
     ctx.getImageData(0, 0, width, height).data.buffer,
   );
-  const worker = new Worker("/pack-worker.mjs", { type: "module" });
-  let timer: number | undefined;
-  try {
-    const views = await new Promise<Region[][]>((resolve, reject) => {
-      timer = window.setTimeout(() => reject(Error("OCR timeout")), 45000);
-      worker.onerror = reject;
-      worker.onmessageerror = reject;
-      worker.onmessage = ({ data }) =>
-        data.error ? reject(Error(data.error)) : resolve(data.result);
-      worker.postMessage({ width, height, data }, [data.buffer]);
-    });
-    const readings: Reading[] = [];
-    const lines: ScanLine[] = [];
-    views.forEach((regions, index) => {
-      const pass = (["paddle", "tight", "sideways"] as const)[index];
-      let prev: Region["box"] | undefined;
-      const rows: string[][] = [];
-      let score = 0;
-      for (const { text, confidence, box } of regions) {
-        const tokens = text
-          .trim()
-          .replace(/([A-Z]{3,})(?=[A-Z][a-z])/g, "$1 ")
-          .split(/\s+/)
-          .filter(Boolean);
-        if (!tokens.length) continue;
-        score += confidence ** 4 * Math.min(20, text.length);
-        // OCR may box the numeric value and unit separately. Prefer a
-        // complete printed unit over a run of noisy fragments.
-        if (/\b\d+(?:\.\d+)?\s*(?:mg|mcg|%)/i.test(text))
-          score += 20 * confidence;
-        // A leading zero followed immediately by digits may signal a
-        // lost decimal point. Deprioritize this view without editing it.
-        if (/\b0\d+\s*(?:mg|mcg|%)/i.test(text)) score -= 80;
-        const words = tokens.map((text) => ({
-          text,
-          confidence: 100 * confidence,
-          bbox: { y0: box.y, y1: box.y + box.height },
-        }));
-        // Join neighbouring boxes only on the same baseline within a single view.
-        const h = prev ? Math.min(prev.height, box.height) : 0;
-        if (
-          prev &&
-          box.x > prev.x &&
-          Math.abs(box.x - prev.x - prev.width) < 0.55 * h &&
-          Math.abs(box.y + box.height / 2 - prev.y - prev.height / 2) < 0.32 * h
-        ) {
-          rows[rows.length - 1].push(...tokens);
-          lines[lines.length - 1].words.push(...words);
-        } else {
-          rows.push(tokens);
-          lines.push({ pass, words });
-        }
-        prev = box;
-      }
+  const views = await session.recognize(width, height, data);
+  const readings: Reading[] = [];
+  const lines: ScanLine[] = [];
+  views.forEach((regions, index) => {
+    const pass = (["paddle", "tight", "sideways"] as const)[index];
+    let prev: Region["box"] | undefined;
+    const rows: string[][] = [];
+    let score = 0;
+    for (const { text, confidence, box } of regions) {
+      const tokens = text
+        .trim()
+        .replace(/([A-Z]{3,})(?=[A-Z][a-z])/g, "$1 ")
+        .split(/\s+/)
+        .filter(Boolean);
+      if (!tokens.length) continue;
+      score += confidence ** 4 * Math.min(20, text.length);
+      // OCR may box the numeric value and unit separately. Prefer a
+      // complete printed unit over a run of noisy fragments.
+      if (/\b\d+(?:\.\d+)?\s*(?:mg|mcg|%)/i.test(text))
+        score += 20 * confidence;
+      // A leading zero followed immediately by digits may signal a
+      // lost decimal point. Deprioritize this view without editing it.
+      if (/\b0\d+\s*(?:mg|mcg|%)/i.test(text)) score -= 80;
+      const words = tokens.map((text) => ({
+        text,
+        confidence: 100 * confidence,
+        bbox: { y0: box.y, y1: box.y + box.height },
+      }));
+      // Join neighbouring boxes only on the same baseline within a single view.
+      const h = prev ? Math.min(prev.height, box.height) : 0;
       if (
-        rows.length &&
-        !readings.some((r) => JSON.stringify(r.lines) === JSON.stringify(rows))
-      )
-        readings.push({ pass, lines: rows, score });
-    });
-    return { lines, readings };
-  } finally {
-    clearTimeout(timer);
-    worker.terminate();
-  }
+        prev &&
+        box.x > prev.x &&
+        Math.abs(box.x - prev.x - prev.width) < 0.55 * h &&
+        Math.abs(box.y + box.height / 2 - prev.y - prev.height / 2) < 0.32 * h
+      ) {
+        rows[rows.length - 1].push(...tokens);
+        lines[lines.length - 1].words.push(...words);
+      } else {
+        rows.push(tokens);
+        lines.push({ pass, words });
+      }
+      prev = box;
+    }
+    if (
+      rows.length &&
+      !readings.some((r) => JSON.stringify(r.lines) === JSON.stringify(rows))
+    )
+      readings.push({ pass, lines: rows, score });
+  });
+  return { lines, readings };
 }
 
 export async function scanImage(
   file: File | HTMLCanvasElement,
+  session: ScanSession,
   script = "eng",
 ) {
   if (script === "eng") {
     const image = await decodePack(file);
     try {
-      const result = await paddle(image);
+      const result = await paddle(image, session);
       if (result.readings.length) return { ...result, adjacent: [] };
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError")
+        throw error;
       // Older browsers may lack module workers or WASM SIMD.
     } finally {
       image.close();

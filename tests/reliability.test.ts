@@ -99,3 +99,25 @@ test("ingredient readings require explicit milligrams and corroborated compositi
   assert.deepEqual(scan("Paracetamol Tablets IP", line, "CR"), []);
   assert.deepEqual(scan("Paracetamol Tablets IP", line + "/5ml"), []);
 });
+
+import { variantHint } from "../src/services/scan";
+
+test("variant search needs repeated letters and one unambiguous directory spelling", () => {
+  const rows = (text: string) =>
+    ["tight", "paddle"].map((pass) => ({
+      pass,
+      words: [{ text, confidence: 94 }],
+    }));
+  const labels = new Set(["velorilxysyrup", "velorlixydrops"]);
+  const vocab = new Set(["veloril"]);
+  const lines = rows("VelorllXY");
+  assert.deepEqual(variantHint(lines, labels, vocab), ["Veloril XY"]);
+  assert.equal(lines[0].words[0].text, "VelorllXY");
+  assert.deepEqual(variantHint(lines.slice(0, 1), labels, vocab), []);
+  assert.deepEqual(
+    variantHint(lines, labels, new Set([...vocab, "velorli"])),
+    [],
+  );
+  assert.deepEqual(variantHint(rows("Velorll50"), labels, vocab), []);
+  assert.deepEqual(variantHint(rows("VelorllAB"), labels, vocab), []);
+});

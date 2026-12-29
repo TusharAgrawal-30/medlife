@@ -204,27 +204,28 @@ export function ingredientMatches(
 
 // A standalone brand is a search candidate only. Never attach a nearby number
 // (it might be the tube weight or bottle volume) or infer interchangeability.
+const packForms = [
+  "Ointment",
+  "Gel",
+  "Cream",
+  "Lotion",
+  "Syrup",
+  "Suspension",
+  "Drops",
+  "Solution",
+  "Injection",
+  "Spray",
+  "Powder",
+  "Inhaler",
+  "Liquid",
+  "Shampoo",
+  "Patch",
+];
 export function formCandidates(
   lines: { words: Word[] }[],
   labels: Set<string>,
 ) {
-  const forms = [
-    "Ointment",
-    "Gel",
-    "Cream",
-    "Lotion",
-    "Syrup",
-    "Suspension",
-    "Drops",
-    "Solution",
-    "Injection",
-    "Spray",
-    "Powder",
-    "Inhaler",
-    "Liquid",
-    "Shampoo",
-    "Patch",
-  ];
+  const forms = packForms;
   const visible = new Set(
     lines.flatMap((l) =>
       l.words
@@ -466,4 +467,45 @@ export function printedSearches(
     .filter((v) => v.score >= 180 || ranked[0].score < 180)
     .slice(0, 3)
     .map((v) => v.label);
+}
+
+// Search hint only. Never repair numeric text or alter the OCR transcript.
+// Require two independent readings and exactly one catalogue spelling for
+// a one-letter i/l confusion in a brand followed by a printed variant.
+export function variantHint(
+  lines: { pass?: string; words: Word[] }[],
+  labels: Set<string>,
+  vocabulary: Set<string>,
+) {
+  const evidence = new Map<string, Set<string>>();
+  for (const { pass, words } of lines) {
+    if (!pass || !words.length || words.some((w) => w.confidence < 80))
+      continue;
+    const match = /^([A-Z][a-z]{5,})\s*([A-Z]{2,4})$/.exec(
+      words.map((w) => w.text).join(" "),
+    );
+    if (!match) continue;
+    const [, stem, variant] = match;
+    const key = stem + " " + variant;
+    const views = evidence.get(key) ?? new Set<string>();
+    views.add(pass);
+    evidence.set(key, views);
+  }
+  const hints = new Set<string>();
+  for (const [key, views] of evidence) {
+    if (views.size < 2) continue;
+    const [stem, variant] = key.split(" ");
+    const lower = stem.toLowerCase();
+    if (vocabulary.has(lower)) continue;
+    for (let i = 1; i < lower.length; i++) {
+      if (!"il".includes(lower[i])) continue;
+      const candidate =
+        lower.slice(0, i) + (lower[i] === "l" ? "i" : "l") + lower.slice(i + 1);
+      if (!vocabulary.has(candidate)) continue;
+      const name = stem[0] + candidate.slice(1) + " " + variant;
+      if (packForms.some((form) => labels.has(labelKey(name + form))))
+        hints.add(name);
+    }
+  }
+  return hints.size === 1 ? [...hints] : [];
 }

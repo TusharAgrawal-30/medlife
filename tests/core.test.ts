@@ -674,3 +674,26 @@ test("do not append half of a dosage form to a search name", () => {
     ["Example XY"],
   );
 });
+
+test("non-solid comparisons require concentration for every ingredient", () => {
+  assert.equal(
+    comparisonForm(["Example Syrup", "Ingredient (5mg)", "Maker"]),
+    undefined,
+  );
+  assert.equal(
+    comparisonForm(["Example Syrup", "Ingredient (5mg/5ml)", "Maker"]),
+    "syrup",
+  );
+  assert.equal(
+    comparisonForm([
+      "Example Eye Drops",
+      "Ingredient (1% w/v) + Other (5mg)",
+      "Maker",
+    ]),
+    undefined,
+  );
+  assert.equal(
+    comparisonForm(["Example Capsule", "Ingredient (5mg)", "Maker"]),
+    "capsule",
+  );
+});

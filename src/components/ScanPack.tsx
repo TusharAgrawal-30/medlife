@@ -4,6 +4,7 @@ import { labelKey } from "@/services/scan";
 import { BrandSearch } from "./BrandSearch";
 import { ScanText } from "./ScanText";
 import {
+  ScanSession,
   scanImage,
   suggestPack,
   type Reading,
@@ -44,12 +45,14 @@ export function ScanPack({
   const copy = scannerCopy[lang];
   const [script, setScript] = useState("eng");
   const active = useRef(true);
+  const [session] = useState(() => new ScanSession());
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
+      session.dispose();
     };
-  }, []);
+  }, [session]);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<ScannerKey | "">("");
@@ -229,6 +232,7 @@ export function ScanPack({
     choose?.("");
   }
   const onHide = useEffectEvent(() => {
+    session.dispose();
     clearScan();
     setMode("idle");
     setBusy(false);
@@ -250,12 +254,28 @@ export function ScanPack({
     setBusy(true);
     setNote("reading");
     try {
-      const { lines: raw, readings, adjacent } = await scanImage(file, script);
+      // Start independent catalogue downloads while the device reads pixels.
+      const labels = names().catch(() => null);
+      const words = searchWords().catch(() => null);
+      const {
+        lines: raw,
+        readings,
+        adjacent,
+      } = await scanImage(file, session, script);
       if (id !== scanId.current || !active.current) return;
       if (!readings.length) return setNote("noMatch");
 
-      const candidates = await names()
-        .then((labels) => suggestPack(raw, labels, searchWords, adjacent))
+      const candidates = await labels
+        .then(
+          (set) =>
+            set &&
+            suggestPack(
+              raw,
+              set,
+              async () => (await words) ?? new Set<string>(),
+              adjacent,
+            ),
+        )
         .catch(() => null);
       if (id !== scanId.current || !active.current) return;
       // Prefer a view that actually displays the proposed search words.
@@ -281,7 +301,15 @@ export function ScanPack({
       setKind(kind);
       const form = kind === "form" || kind === "topical" || kind === "search";
       setLines(options);
-      setNote(options.length ? (form ? "formConfirm" : "confirm") : "textOnly");
+      setNote(
+        !options.length
+          ? "textOnly"
+          : candidates.spellingHint
+            ? "spellingHint"
+            : form
+              ? "formConfirm"
+              : "confirm",
+      );
     } catch {
       if (id === scanId.current) setNote("unreadable");
     } finally {
@@ -401,7 +429,9 @@ export function ScanPack({
         <ScanText
           readings={readings}
           suggestion={
-            lines[0] && (ingredient ? lines[0] + " mg Tablet" : lines[0])
+            note === "spellingHint"
+              ? undefined
+              : lines[0] && (ingredient ? lines[0] + " mg Tablet" : lines[0])
           }
           busy={busy}
           clear={clearScan}

@@ -1,5 +1,7 @@
 export const scannerCopy = {
   en: {
+    spellingHint:
+      "Possible spelling from the directory. Check the letters and variant on the pack before searching.",
     formConfirm:
       "Check the possible name and form against the pack before searching. Strength was not verified.",
     formPossible:
@@ -44,6 +46,7 @@ export const scannerCopy = {
     none: "No matching alternatives in the directory.",
   },
   hi: {
+    spellingHint: "सूची से सुझाया गया नाम। खोजने से पहले पैक पर नाम और प्रकार जाँचें।",
     formConfirm: "पैक पर नाम और रूप जाँचकर चुनें। ताकत की पुष्टि नहीं हुई है।",
     formPossible: "यह सूची का परिणाम है। पैक पर दवा का रूप और ताकत जाँचें।",
     scan: "दवा के पैक को स्कैन करें",
@@ -84,6 +87,8 @@ export const scannerCopy = {
     none: "निर्देशिका में कोई मेल खाता विकल्प नहीं है।",
   },
   kn: {
+    spellingHint:
+      "ಪಟ್ಟಿಯಿಂದ ಸೂಚಿಸಿದ ಹೆಸರು. ಹುಡುಕುವ ಮೊದಲು ಪ್ಯಾಕ್‌ನಲ್ಲಿರುವ ಅಕ್ಷರ ಮತ್ತು ಪ್ರಕಾರ ಪರಿಶೀಲಿಸಿ.",
     formConfirm: "ಪ್ಯಾಕ್‌ನ ಹೆಸರು ಮತ್ತು ರೂಪವನ್ನು ಪರಿಶೀಲಿಸಿ ಆಯ್ಕೆ ಮಾಡಿ. ಶಕ್ತಿ ದೃಢಪಟ್ಟಿಲ್ಲ.",
     formPossible: "ಇದು ಪಟ್ಟಿಯ ಫಲಿತಾಂಶ. ಪ್ಯಾಕ್‌ನಲ್ಲಿ ರೂಪ ಮತ್ತು ಶಕ್ತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.",
     scan: "ಔಷಧದ ಪ್ಯಾಕ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
@@ -116,8 +121,7 @@ export const scannerCopy = {
     unreadable: "ಫೋಟೋ ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸ್ಪಷ್ಟ JPEG ಬಳಸಿ ಅಥವಾ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ.",
     starting: "ಕ್ಯಾಮೆರಾ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ…",
     textOnly: "ಪಠ್ಯ ಕಂಡುಬಂದಿದೆ. ಔಷಧಿ ಹುಡುಕಲು ಕೆಳಗೆ ಪದಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
-    guide:
-      "ಮುದ್ರಿತ ಪಠ್ಯವನ್ನು ಫ್ರೇಮ್‌ನಲ್ಲಿ ಇರಿಸಿ. ಫೋಟೋ ಮತ್ತು ಪೂರ್ಣ ಪಠ್ಯ ಈ ಸಾಧನದಲ್ಲೇ ಉಳಿಯುತ್ತವೆ.",
+    guide: "ಮುದ್ರಿತ ಪಠ್ಯವನ್ನು ಫ್ರೇಮ್‌ನಲ್ಲಿ ಇರಿಸಿ. ಫೋಟೋ ಮತ್ತು ಪೂರ್ಣ ಪಠ್ಯ ಈ ಸಾಧನದಲ್ಲೇ ಉಳಿಯುತ್ತವೆ.",
     alternatives: "ಜೆನೆರಿಕ್ ಪರ್ಯಾಯಗಳು",
     review:
       "ಔಷಧ ಬದಲಿಸುವ ಮೊದಲು ಫಾರ್ಮಸಿಸ್ಟ್‌ರನ್ನು ಕೇಳಿ. ಇವು ಘಟಕ, ಶಕ್ತಿ ಮತ್ತು ಮಾತ್ರೆಯ ರೂಪವನ್ನು ಹೋಲಿಸುತ್ತವೆ.",

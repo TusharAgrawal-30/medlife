@@ -332,6 +332,15 @@ export function comparisonForm(row: Product) {
     /^[a-z][a-z -]+\s*\(\d+(?:\.\d+)?\s*(?:%\s*w\/[wv]|mg|mcg|(?:mg|mcg)\s*\/\s*(?:\d+\s*)?ml)\)$/i;
   const ingredients = row[1].split(" + ");
   if (!ingredients.every((part) => strength.test(part))) return;
+  // A bare mass cannot establish a concentration for a liquid or topical.
+  // Keep incomplete rows searchable but out of comparison groups.
+  const capsule = /^capsule$/i.test(form);
+  if (
+    ingredients.some((part) =>
+      capsule ? part.includes("/") : !part.includes("/"),
+    )
+  )
+    return;
   if (ingredients.length > 1 && pack?.[1]) return;
   if (pack?.[1]) {
     const dose = row[1].split("(")[1].replace(/\s+/g, "").toLowerCase();
