@@ -1,4 +1,4 @@
-import type { Worker, Line } from "tesseract.js";
+import type { Worker as TesseractWorker, Line } from "tesseract.js";
 import {
   labelKey,
   printedSearches,
@@ -25,6 +25,8 @@ export type ScanKind = "search" | "topical" | "brand" | "ingredient" | "form";
 
 export type Reading = {
   pass:
+    | "paddle"
+    | "tight"
     | "original"
     | "colour"
     | "light"
@@ -37,7 +39,10 @@ export type Reading = {
   score: number;
 };
 
-export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
+async function readPack(
+  worker: TesseractWorker,
+  file: File | HTMLCanvasElement,
+) {
   const image = await decodePack(file);
   const canvas = document.createElement("canvas");
   const scale = Math.min(1050 / image.width, 1450 / image.height, 2);
@@ -207,7 +212,7 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
 }
 
 export async function suggestPack(
-  lines: Line[],
+  lines: ScanLine[],
   labels: Set<string>,
   vocabulary: () => Promise<Set<string>>,
 ): Promise<{ matches: string[]; kind: ScanKind }> {
@@ -258,4 +263,118 @@ export async function suggestPack(
   if (generic.length) return { matches: generic, kind: "ingredient" };
   if (forms.length) return { matches: forms, kind: "form" };
   return { matches: searches, kind: "search" };
+}
+
+type ScanLine = Parameters<typeof packMatches>[0][number] & {
+  pass?: string;
+};
+type Region = {
+  text: string;
+  confidence: number;
+  box: { x: number; width: number; y: number; height: number };
+};
+
+async function paddle(image: ImageBitmap) {
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(2, 1450 / Math.max(image.width, image.height));
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const { width, height } = canvas;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(image, 0, 0, width, height);
+  const data = new Uint8Array(
+    ctx.getImageData(0, 0, width, height).data.buffer,
+  );
+  const worker = new Worker("/pack-worker.mjs", { type: "module" });
+  let timer: number | undefined;
+  try {
+    const views = await new Promise<Region[][]>((resolve, reject) => {
+      timer = window.setTimeout(() => reject(Error("OCR timeout")), 45000);
+      worker.onerror = reject;
+      worker.onmessageerror = reject;
+      worker.onmessage = ({ data }) =>
+        data.error ? reject(Error(data.error)) : resolve(data.result);
+      worker.postMessage({ width, height, data }, [data.buffer]);
+    });
+    const readings: Reading[] = [];
+    const lines: ScanLine[] = [];
+    views.forEach((regions, index) => {
+      const pass = (["paddle", "tight", "sideways"] as const)[index];
+      let prev: Region["box"] | undefined;
+      const rows: string[][] = [];
+      let score = 0;
+      for (const { text, confidence, box } of regions) {
+        const tokens = text
+          .trim()
+          .replace(/([A-Z]{3,})(?=[A-Z][a-z])/g, "$1 ")
+          .split(/\s+/)
+          .filter(Boolean);
+        if (!tokens.length) continue;
+        score += confidence ** 4 * Math.min(20, text.length);
+        // OCR may box the numeric value and unit separately. Prefer a
+        // complete printed unit over a run of noisy fragments.
+        if (/\b\d+(?:\.\d+)?\s*(?:mg|mcg|%)/i.test(text))
+          score += 20 * confidence;
+        // A leading zero followed immediately by digits may signal a
+        // lost decimal point. Deprioritize this view without editing it.
+        if (/\b0\d+\s*(?:mg|mcg|%)/i.test(text)) score -= 80;
+        const words = tokens.map((text) => ({
+          text,
+          confidence: 100 * confidence,
+          bbox: { y0: box.y, y1: box.y + box.height },
+        }));
+        // Join neighbouring boxes only on the same baseline within a single view.
+        const h = prev ? Math.min(prev.height, box.height) : 0;
+        if (
+          prev &&
+          box.x > prev.x &&
+          Math.abs(box.x - prev.x - prev.width) < 0.55 * h &&
+          Math.abs(box.y + box.height / 2 - prev.y - prev.height / 2) < 0.32 * h
+        ) {
+          rows[rows.length - 1].push(...tokens);
+          lines[lines.length - 1].words.push(...words);
+        } else {
+          rows.push(tokens);
+          lines.push({ pass, words });
+        }
+        prev = box;
+      }
+      if (
+        rows.length &&
+        !readings.some((r) => JSON.stringify(r.lines) === JSON.stringify(rows))
+      )
+        readings.push({ pass, lines: rows, score });
+    });
+    return { lines, readings };
+  } finally {
+    clearTimeout(timer);
+    worker.terminate();
+  }
+}
+
+export async function scanImage(file: File | HTMLCanvasElement) {
+  const image = await decodePack(file);
+  try {
+    const result = await paddle(image);
+    if (result.readings.length) return result;
+  } catch {
+    // Older browsers may lack module workers or WASM SIMD.
+  } finally {
+    image.close();
+  }
+  const { createWorker } = await import("tesseract.js");
+  const root = location.origin + "/ocr";
+  const worker = await createWorker("eng", 1, {
+    workerPath: root + "/worker.min.js",
+    corePath: root,
+    langPath: root,
+    workerBlobURL: false,
+  });
+  try {
+    return await readPack(worker, file);
+  } finally {
+    await worker.terminate();
+  }
 }

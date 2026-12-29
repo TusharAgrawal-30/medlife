@@ -3,7 +3,12 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { labelKey } from "@/services/scan";
 import { BrandSearch } from "./BrandSearch";
 import { ScanText } from "./ScanText";
-import { readPack, suggestPack, type Reading, type ScanKind } from "./readPack";
+import {
+  scanImage,
+  suggestPack,
+  type Reading,
+  type ScanKind,
+} from "./readPack";
 type Product = [string, string, string];
 type Match = { row: Product; other: Product[] };
 import { Camera } from "lucide-react";
@@ -244,52 +249,38 @@ export function ScanPack({
     setBusy(true);
     setNote("reading");
     try {
-      const { createWorker } = await import("tesseract.js");
-      const root = location.origin + "/ocr";
-      const worker = await createWorker("eng", 1, {
-        workerPath: root + "/worker.min.js",
-        corePath: root,
-        langPath: root,
-        workerBlobURL: false,
-      });
-      try {
-        const { lines: raw, readings } = await readPack(worker, file);
-        if (id !== scanId.current || !active.current) return;
-        if (!readings.length) return setNote("noMatch");
+      const { lines: raw, readings } = await scanImage(file);
+      if (id !== scanId.current || !active.current) return;
+      if (!readings.length) return setNote("noMatch");
 
-        const candidates = await names()
-          .then((labels) => suggestPack(raw, labels, searchWords))
-          .catch(() => null);
-        if (id !== scanId.current || !active.current) return;
-        // Prefer a view that actually displays the proposed search words.
-        const terms =
-          candidates?.matches.flatMap((m) =>
-            m
-              .toLowerCase()
-              .split(/\W+/)
-              .filter((word) => word.length >= 4),
-          ) ?? [];
-        function rank(view: Reading) {
-          // Trailing punctuation near a trademark should not hide a better reading.
-          const printed = new Set(
-            view.lines
-              .flat()
-              .map((word) => labelKey(word).replace(/[’'.,:]+$/, "")),
-          );
-          return view.score + terms.filter((t) => printed.has(t)).length * 24;
-        }
-        setReadings([...readings].sort((a, b) => rank(b) - rank(a)));
-        if (!candidates) return setNote("directoryUnavailable");
-        const { matches: options, kind } = candidates;
-        setKind(kind);
-        const form = kind === "form" || kind === "topical" || kind === "search";
-        setLines(options);
-        setNote(
-          options.length ? (form ? "formConfirm" : "confirm") : "textOnly",
+      const candidates = await names()
+        .then((labels) => suggestPack(raw, labels, searchWords))
+        .catch(() => null);
+      if (id !== scanId.current || !active.current) return;
+      // Prefer a view that actually displays the proposed search words.
+      const terms =
+        candidates?.matches.flatMap((m) =>
+          m
+            .toLowerCase()
+            .split(/\W+/)
+            .filter((word) => word.length >= 4),
+        ) ?? [];
+      function rank(view: Reading) {
+        // Trailing punctuation near a trademark should not hide a better reading.
+        const printed = new Set(
+          view.lines
+            .flat()
+            .map((word) => labelKey(word).replace(/[’'.,:]+$/, "")),
         );
-      } finally {
-        await worker.terminate();
+        return view.score + terms.filter((t) => printed.has(t)).length * 24;
       }
+      setReadings([...readings].sort((a, b) => rank(b) - rank(a)));
+      if (!candidates) return setNote("directoryUnavailable");
+      const { matches: options, kind } = candidates;
+      setKind(kind);
+      const form = kind === "form" || kind === "topical" || kind === "search";
+      setLines(options);
+      setNote(options.length ? (form ? "formConfirm" : "confirm") : "textOnly");
     } catch {
       if (id === scanId.current) setNote("unreadable");
     } finally {
