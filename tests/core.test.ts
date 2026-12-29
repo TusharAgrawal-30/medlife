@@ -586,3 +586,30 @@ test("pharmacy links keep the brand, strength, and dosage form together", () => 
     "https://www.1mg.com/search/all?name=Example%20LS%20Syrup",
   );
 });
+
+test("Apollo fallback avoids blocked deep links without changing product matches", () => {
+  assert.equal(
+    storeSearchUrl("apollopharmacy.in", "Example 10 mg Tablet"),
+    "https://www.apollopharmacy.in/",
+  );
+});
+
+test("split labels support a search without inventing a dose or suggesting packaging text", () => {
+  const line = (text: string, y0: number) => ({
+    words: [{ text, confidence: 92, bbox: { y0, y1: y0 + 20 } }],
+  });
+  const words = new Set(["example", "sterile", "fragment"]);
+  const labels = new Set(["examplepluseyedrop"]);
+  const noise = Array.from({ length: 10 }, (_, i) =>
+    line("fragment", 100 + i * 30),
+  );
+  assert.deepEqual(
+    printedSearches(
+      [line("Example", 0), line("Plus", 25), line("Sterile", 56), ...noise],
+      words,
+      labels,
+    ),
+    ["Example Plus"],
+  );
+  assert.deepEqual(printedSearches(noise, words, labels), []);
+});

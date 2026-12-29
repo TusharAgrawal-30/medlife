@@ -1,8 +1,11 @@
 "use client";
+import { useCopy } from "@/context/LanguageContext";
+
 import { useState } from "react";
 import { api } from "./api";
 import { stores, storeSearchUrl } from "@/services/shop";
 export function PharmacyLinks({ name }: { name: string }) {
+  const trText = useCopy();
   const [pack, setPack] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState("");
@@ -30,8 +33,9 @@ export function PharmacyLinks({ name }: { name: string }) {
   return (
     <div className="shopLinks">
       <p>
-        Choose a pharmacy. Confirm the name, strength, form and stock on its
-        website.
+        {trText(
+          "Choose a pharmacy. Confirm the name, strength, form and stock on its website.",
+        )}
       </p>
       <div className="row">
         <strong>{name}</strong>
@@ -46,9 +50,9 @@ export function PharmacyLinks({ name }: { name: string }) {
             }
           }}
         >
-          Copy name
+          {trText("Copy name")}
         </button>
-        <small role="status">{message}</small>
+        <small role="status">{trText(message)}</small>
       </div>
       <div className="shopGrid">
         {Object.entries(stores).map(([shop, label]) => (
@@ -58,29 +62,31 @@ export function PharmacyLinks({ name }: { name: string }) {
             disabled={!!pending}
             onClick={() => void search(shop as keyof typeof stores, label)}
           >
-            Search {label} ↗
+            {trText("Search")} {label} ↗
           </button>
         ))}
       </div>
-      <div role="status">{pending && "Checking " + pending + "…"}</div>
+      <div role="status">
+        {pending && trText("Checking") + " " + pending + "…"}
+      </div>
       {selection?.query === name && (
         <div className="shopChoice">
           <button type="button" onClick={() => setSelection(null)}>
-            Close
+            {trText("Close")}
           </button>
           <strong>{selection.label}</strong>
           {selection.items.length ? (
             <>
-              <p>Choose the pack that matches your medicine.</p>
+              <p>{trText("Choose the pack that matches your medicine.")}</p>
               <select
-                aria-label="Medicine pack"
+                aria-label={trText("Medicine pack")}
                 value={pack}
                 onChange={(e) => {
                   setPack(e.target.value);
                 }}
               >
                 <option value="" disabled>
-                  Select strength and pack
+                  {trText("Select strength and pack")}
                 </option>
                 {selection.items.map((item) => (
                   <option key={item.link} value={item.link}>
@@ -90,7 +96,7 @@ export function PharmacyLinks({ name }: { name: string }) {
               </select>
               {pack && (
                 <a href={pack} target="_blank" rel="noopener noreferrer">
-                  Open on {selection.label} ↗
+                  {trText("Open on")} {selection.label} ↗
                 </a>
               )}
             </>
@@ -98,16 +104,28 @@ export function PharmacyLinks({ name }: { name: string }) {
             <>
               <p>
                 {selection.failed
-                  ? "The product lookup is unavailable right now."
-                  : "No exact product page was found here."}{" "}
-                Check availability on the pharmacy’s own search.
+                  ? trText("The product lookup is unavailable right now.")
+                  : trText("No exact product page was found here.")}{" "}
+                {selection.shop === "apollopharmacy.in"
+                  ? trText(
+                      "Copy the medicine name above and paste it into Apollo’s search box.",
+                    )
+                  : trText("Check availability on the pharmacy’s own search.")}
               </p>
               <a
                 href={storeSearchUrl(selection.shop, name)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Search “{name}” on {selection.label} ↗
+                {selection.shop === "apollopharmacy.in" ? (
+                  trText("Open Apollo Pharmacy ↗")
+                ) : (
+                  <>
+                    {trText("Search “")}
+                    {name}
+                    {trText("” on")} {selection.label} ↗
+                  </>
+                )}
               </a>
             </>
           )}

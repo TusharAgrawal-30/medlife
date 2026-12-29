@@ -1,4 +1,6 @@
 "use client";
+import { useCopy } from "@/context/LanguageContext";
+
 import {
   MapPin,
   Pill,
@@ -35,6 +37,7 @@ export function Actions() {
   );
 }
 export default function Home() {
+  const trText = useCopy();
   const { lang } = useLanguage();
   return (
     <>
@@ -46,7 +49,9 @@ export default function Home() {
             kn: "ಆರೋಗ್ಯ ಸೇವೆಗಳನ್ನು ಹುಡುಕಿ",
           }[lang]
         }
-        description="Search by brand or ingredient. Check the strength and dosage form against your prescription."
+        description={trText(
+          "Search by brand or ingredient. Check the strength and dosage form against your prescription.",
+        )}
       >
         <SearchBox />
       </Guide>
@@ -54,21 +59,24 @@ export default function Home() {
       <Results path="schemes" featured />
       <Results path="medicines" featured />
       <section className="resources">
-        <h2>Official health resources</h2>
+        <h2>{trText("Official health resources")}</h2>
         <p>
-          Check the original source for current prices, coverage and application
-          details.
+          {trText(
+            "Check the original source for current prices, coverage and application details.",
+          )}
         </p>
         <a href="https://janaushadhi.gov.in/">
-          Jan Aushadhi <span>Generic medicines and prices</span>
+          {trText("Jan Aushadhi")}{" "}
+          <span>{trText("Generic medicines and prices")}</span>
           <ArrowUpRight />
         </a>
         <a href="https://www.myscheme.gov.in/">
-          myScheme <span>Government benefits and eligibility</span>
+          myScheme <span>{trText("Government benefits and eligibility")}</span>
           <ArrowUpRight />
         </a>
         <a href="https://nha.gov.in/">
-          National Health Authority <span>Ayushman Bharat information</span>
+          {trText("National Health Authority")}{" "}
+          <span>{trText("Ayushman Bharat information")}</span>
           <ArrowUpRight />
         </a>
       </section>

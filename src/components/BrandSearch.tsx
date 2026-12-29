@@ -1,4 +1,6 @@
 "use client";
+import { useCopy } from "@/context/LanguageContext";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
@@ -13,6 +15,7 @@ export function BrandSearch({
   q: string;
   compact?: boolean;
 }) {
+  const trText = useCopy();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState("asc");
   const [choice, setChoice] = useState("");
@@ -28,12 +31,13 @@ export function BrandSearch({
     return (
       <>
         <p role="status">
-          No matching medicine found for “{q}”. Check the name and strength on
-          the pack.
+          {trText("No matching medicine found for “")}
+          {q}
+          {trText("”. Check the name and strength on the pack.")}
         </p>
         {data.suggestion && (
           <p>
-            Did you mean{" "}
+            {trText("Did you mean")}{" "}
             <Link href={"/medicines?q=" + encodeURIComponent(data.suggestion)}>
               {data.suggestion}
             </Link>
@@ -63,7 +67,7 @@ export function BrandSearch({
         </h2>
         {data.count > 1 && (
           <select
-            aria-label="Sort medicines"
+            aria-label={trText("Sort medicines")}
             value={sort}
             onChange={(e) => {
               go(1);
@@ -77,7 +81,7 @@ export function BrandSearch({
       </div>
       {!compact && (
         <p>
-          Check the ingredients and strength against your pack.{" "}
+          {trText("Check the ingredients and strength against your pack.")}{" "}
           <a
             href={
               "https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products"
@@ -85,7 +89,7 @@ export function BrandSearch({
             target="_blank"
             rel="noreferrer"
           >
-            Directory source ↗
+            {trText("Directory source ↗")}
           </a>
         </p>
       )}
@@ -93,14 +97,14 @@ export function BrandSearch({
         <p>
           <select
             className="brandSelect"
-            aria-label="Medicine brand"
+            aria-label={trText("Medicine brand")}
             value={choice}
             onChange={(e) => setChoice(e.target.value)}
           >
             <option value="">
               {compact
-                ? "Choose your medicine brand"
-                : "All medicines on this page"}
+                ? trText("Choose your medicine brand")
+                : trText("All medicines on this page")}
             </option>
             {names.map((name) => (
               <option key={name}>{name}</option>
@@ -129,10 +133,12 @@ export function BrandSearch({
                 <p>{composition.replace(/(\d)(mg|mcg|ml|g)\b/gi, "$1 $2")}</p>
                 <small>{maker}</small>
                 {detail && (
-                  <Link href={"/medicines/" + detail.id}>View details →</Link>
+                  <Link href={"/medicines/" + detail.id}>
+                    {trText("View details →")}
+                  </Link>
                 )}
                 <details>
-                  <summary>Find at Indian pharmacies</summary>
+                  <summary>{trText("Find at Indian pharmacies")}</summary>
                   <PharmacyLinks name={name} />
                 </details>
               </article>
@@ -143,14 +149,14 @@ export function BrandSearch({
       {data.count > 12 && (
         <div>
           <button disabled={page === 1} onClick={() => go(page - 1)}>
-            ← Previous
+            {trText("← Previous")}
           </button>{" "}
           {page} / {Math.ceil(data.count / 12)}{" "}
           <button
             disabled={page * 12 >= data.count}
             onClick={() => go(page + 1)}
           >
-            Next →
+            {trText("Next →")}
           </button>
         </div>
       )}

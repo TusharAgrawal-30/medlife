@@ -1,4 +1,6 @@
 "use client";
+import { useCopy } from "@/context/LanguageContext";
+
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -83,6 +85,7 @@ export function SearchBox() {
   );
 }
 export function Frame({ children }: { children: React.ReactNode }) {
+  const trText = useCopy();
   const router = useRouter(),
     navigate = (url: string) => {
       router.replace(url);
@@ -99,16 +102,16 @@ export function Frame({ children }: { children: React.ReactNode }) {
     "user/profile?view=" + encodeURIComponent(path),
   ).data;
   const links = [
-    ["dashboard", "Overview", LayoutDashboard],
+    ["dashboard", trText("Overview"), LayoutDashboard],
     ["medicines", n.medicines, Pill],
     ["alternatives", n.alternatives, Columns2],
     ["schemes", n.schemes, ShieldCheck],
     ["availability", n.pharmacy, MapPin],
     ["saved", n.saved, Bookmark],
-    ["profile", "Profile", UserRound],
-    ["settings", "Settings", Settings],
+    ["profile", trText("Profile"), UserRound],
+    ["settings", trText("Settings"), Settings],
     ...(user?.role === "ADMIN"
-      ? [["admin", "Administration", ShieldCheck] as const]
+      ? [["admin", trText("Administration"), ShieldCheck] as const]
       : []),
   ] as const;
   return (
@@ -122,14 +125,14 @@ export function Frame({ children }: { children: React.ReactNode }) {
       }}
     >
       <a className="skip" href="#content">
-        Skip to content
+        {trText("Skip to content")}
       </a>
       <header>
         <button
           id="menu"
           aria-expanded={open}
           aria-controls="routes"
-          aria-label="Menu"
+          aria-label={trText("Menu")}
           onClick={() => toggle(!open)}
         >
           <Menu />
@@ -151,7 +154,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <select
-          aria-label="Language"
+          aria-label={trText("Language")}
           value={lang}
           onChange={(e) => setLang(e.target.value as Language)}
         >
@@ -162,14 +165,14 @@ export function Frame({ children }: { children: React.ReactNode }) {
           ))}
         </select>
         <button
-          aria-label="Switch theme"
+          aria-label={trText("Switch theme")}
           onClick={() => document.body.classList.toggle("dark")}
         >
           <Moon size={18} />
         </button>
         {user ? (
           <details>
-            <summary>Account</summary>
+            <summary>{trText("Account")}</summary>
             <article className="accountlinks">
               {links
                 .filter(([k]) =>
@@ -196,13 +199,13 @@ export function Frame({ children }: { children: React.ReactNode }) {
                   })
                 }
               >
-                Sign out
+                {trText("Sign out")}
               </button>
             </article>
           </details>
         ) : (
           <Link className="signin" href="/login">
-            Sign in
+            {trText("Sign in")}
           </Link>
         )}
       </header>
@@ -211,7 +214,9 @@ export function Frame({ children }: { children: React.ReactNode }) {
         <footer>
           <strong>MedLife</strong>
           <p>{footer.disclaimerText}</p>
-          <small>RxNorm · openFDA · Government portals · OpenStreetMap</small>
+          <small>
+            {trText("RxNorm · openFDA · Government portals · OpenStreetMap")}
+          </small>
         </footer>
       </main>
     </div>

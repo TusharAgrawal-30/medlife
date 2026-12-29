@@ -1,7 +1,15 @@
+import { originalLabel } from "@/i18n/messages";
 import { places } from "@/services/nearby";
 import { trustedOrigin } from "@/services/requestOrigin";
 import { statedForm, storeMatches, stores } from "@/services/shop";
-import { scanWords, brandProducts, products, comparisons, scanLabels, formulations } from "@/services/products";
+import {
+  scanWords,
+  brandProducts,
+  products,
+  comparisons,
+  scanLabels,
+  formulations,
+} from "@/services/products";
 import { nearName } from "@/services/match";
 import { cachedLabel } from "@/services/cache";
 import { NextRequest } from "next/server";
@@ -101,7 +109,8 @@ async function dispatch(req: NextRequest) {
     if (!q || !Object.hasOwn(stores, domain)) throw new SyntaxError();
     const results = await listings(q, domain);
     const matches = storeMatches(domain, q, results);
-    if (matches.length || !/[0-9]/.test(q) || statedForm.test(q)) return matches;
+    if (matches.length || !/[0-9]/.test(q) || statedForm.test(q))
+      return matches;
     const more = await listings(
       / tablets?$/i.test(q) ? q.replace(/ tablets?$/i, "") : q + " tablet",
       domain,
@@ -368,7 +377,7 @@ async function dispatch(req: NextRequest) {
         ...base,
         category: category || undefined,
         manufacturer: contains(manufacturer),
-        region: contains(region),
+        region: contains(type === "schemes" ? originalLabel(region) : region),
         authority: authority || undefined,
         OR: terms.flatMap((term) => [
           { name: contains(term) },
@@ -377,6 +386,16 @@ async function dispatch(req: NextRequest) {
           ...(type === "schemes"
             ? [
                 { category: contains(term) },
+                ...(/[\u0900-\u097f\u0c80-\u0cff]/.test(term)
+                  ? ["hi", "kn"].flatMap((lang) =>
+                      ["name", "summary"].map((field) => ({
+                        details: {
+                          path: ["translations", lang, field],
+                          string_contains: term,
+                        },
+                      })),
+                    )
+                  : []),
                 {
                   details: {
                     path: ["summary"],
@@ -396,7 +415,14 @@ async function dispatch(req: NextRequest) {
     /^(?:janau?sh?adhi|janaushadi|pmbjp|जनऔषधि|ಜನಔಷಧಿ)$/i.test(
       q.replace(/[\s-]/g, ""),
     );
-  const direct = await lookup(schemeAlias ? [q, "PMBJP"] : [q]);
+  const searchTerm = type === "schemes" ? originalLabel(q) : q;
+  const direct = await lookup(
+    schemeAlias
+      ? [q, "PMBJP"]
+      : searchTerm !== q && searchTerm.length <= 120
+        ? [q, searchTerm]
+        : [q],
+  );
   if (
     admin ||
     type !== "medicines" ||

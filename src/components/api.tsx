@@ -1,4 +1,7 @@
 "use client";
+import { localize } from "@/i18n/messages";
+import { useCopy } from "@/context/LanguageContext";
+
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -6,7 +9,7 @@ import type { z } from "zod";
 import type { record } from "@/services/catalog";
 export type Item = Omit<z.output<typeof record>, "source"> & {
   source: { url: string };
-  possibleSpelling?:string;
+  possibleSpelling?: string;
   verifiedAt: string;
   status: string;
 };
@@ -27,6 +30,7 @@ export async function api(
   return result.data;
 }
 export function useData<T>(path: string) {
+  const trText = useCopy();
   const [state, set] = useState<{ path: string; data?: T; error?: string }>({
     path: "",
   });
@@ -52,24 +56,34 @@ export function useData<T>(path: string) {
     data: current?.data,
     status: !path ? null : current?.error ? (
       <p role="status">
-        {current.error} <button onClick={() => location.reload()}>Retry</button>
+        {current.error}{" "}
+        <button onClick={() => location.reload()}>{trText("Retry")}</button>
       </p>
     ) : current?.data === undefined ? (
-      <p className="animate-pulse p-4 rounded-lg">Loading…</p>
+      <p className="animate-pulse p-4 rounded-lg">{trText("Loading…")}</p>
     ) : current.data === null ||
       (Array.isArray(current.data) && !current.data.length) ? (
-      <p>No results available.</p>
+      <p>{trText("No results available.")}</p>
     ) : null,
   };
 }
 export async function run(fn: () => Promise<unknown>, message = "Saved") {
+  const copy = (value: string) =>
+    localize(
+      document.documentElement.lang === "hi"
+        ? "hi"
+        : document.documentElement.lang === "kn"
+          ? "kn"
+          : "en",
+      value,
+    );
   try {
     await fn();
-    toast.success(message);
+    toast.success(copy(message));
   } catch (e) {
     toast.error(
       e instanceof Error && e.message === "Sign in required" ? (
-        <Link href="/login">Sign in to save →</Link>
+        <Link href="/login">{copy("Sign in to save →")}</Link>
       ) : e instanceof Error ? (
         e.message
       ) : (

@@ -256,11 +256,24 @@ export function ScanPack({
         const { lines: raw, readings } = await readPack(worker, file);
         if (id !== scanId.current || !active.current) return;
         if (!readings.length) return setNote("noMatch");
-        setReadings(readings);
+
         const candidates = await names()
           .then((labels) => suggestPack(raw, labels, searchWords))
           .catch(() => null);
         if (id !== scanId.current || !active.current) return;
+        // Prefer a view that actually displays the proposed search words.
+        const terms =
+          candidates?.matches.flatMap((m) =>
+            m
+              .toLowerCase()
+              .split(/\W+/)
+              .filter((word) => word.length >= 4),
+          ) ?? [];
+        function rank(view: Reading) {
+          const printed = new Set(view.lines.flat().map(labelKey));
+          return view.score + terms.filter((t) => printed.has(t)).length * 24;
+        }
+        setReadings([...readings].sort((a, b) => rank(b) - rank(a)));
         if (!candidates) return setNote("directoryUnavailable");
         const { matches: options, kind } = candidates;
         setKind(kind);

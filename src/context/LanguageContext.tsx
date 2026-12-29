@@ -60,3 +60,9 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 export function useLanguage() {
   return useContext(LanguageContext);
 }
+
+import { localize } from "@/i18n/messages";
+export function useCopy() {
+  const { lang } = useLanguage();
+  return (text: string) => localize(lang, text);
+}

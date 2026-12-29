@@ -24,7 +24,14 @@ async function decodePack(file: File | HTMLCanvasElement) {
 export type ScanKind = "search" | "topical" | "brand" | "ingredient" | "form";
 
 export type Reading = {
-  pass: "original" | "colour" | "light" | "sideways" | "dark";
+  pass:
+    | "original"
+    | "colour"
+    | "light"
+    | "sideways"
+    | "dark"
+    | "detail"
+    | "vertical";
   lines: string[][];
   score: number;
 };
@@ -44,7 +51,7 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
   const lines: Line[] = [];
   const readings: Reading[] = [];
   function record(pass: Reading["pass"], current: Line[]) {
-    lines.push(...current);
+    lines.push(...current.map((line) => ({ ...line, pass })));
     // Preserve every recognised token and its line, including repeats and
     // low-confidence text. Only the separate suggestion step uses a lexicon.
     const words = current
@@ -56,7 +63,10 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
       .flatMap((line) => line.words)
       .filter((w) => w.confidence >= 75 && /[a-z0-9]{2}/i.test(w.text))
       .reduce((sum, w) => sum + Math.min(w.text.length, 12), 0);
-    const score = pass === "original" ? legible * 1.2 : legible;
+    const count = words.flat().length;
+    const score =
+      ((pass === "original" ? 1.2 : 1) * legible) /
+      Math.sqrt(Math.max(1, count));
     if (words.length) readings.push({ pass, lines: words, score });
   }
   const { PSM } = await import("tesseract.js");
@@ -113,6 +123,67 @@ export async function readPack(worker: Worker, file: File | HTMLCanvasElement) {
     b.paragraphs.flatMap((p) => p.lines),
   );
   record("dark", dark);
+  // Enhance local contrast for fine print on curved or shaded packaging.
+  ctx.putImageData(original, 0, 0);
+  const detail = document.createElement("canvas");
+  detail.width = Math.min(canvas.width * 2, 1800);
+  detail.height = Math.min(
+    Math.round((canvas.height * detail.width) / canvas.width),
+    1900,
+  );
+  const dc = detail.getContext("2d", { willReadFrequently: true })!;
+  dc.drawImage(canvas, 0, 0, detail.width, detail.height);
+  const pixels = dc.getImageData(0, 0, detail.width, detail.height);
+  dc.filter = "blur(8px)";
+  dc.drawImage(detail, 0, 0);
+  const background = dc.getImageData(0, 0, detail.width, detail.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    for (let channel = i; channel < i + 3; channel++) {
+      pixels.data[channel] =
+        210 + 2.5 * (pixels.data[channel] - background.data[channel]);
+    }
+  }
+  dc.putImageData(pixels, 0, 0);
+  // Bottle labels can run in either direction.
+  for (const pass of ["detail", "vertical"] as const) {
+    if (pass === "vertical") {
+      detail.width = canvas.height;
+      detail.height = canvas.width;
+      dc.translate(0, detail.height);
+      dc.rotate(-Math.PI / 2);
+      dc.drawImage(canvas, 0, 0);
+    }
+    const result = await worker.recognize(detail, {}, { blocks: true });
+    record(
+      pass,
+      (result.data.blocks ?? []).flatMap((b) =>
+        b.paragraphs.flatMap((p) => p.lines),
+      ),
+    );
+  }
+  // Rank complete views by agreement across passes. Never stitch together
+  // strengths or rewrite the underlying tokens, even for very noisy labels.
+  const tokens = readings.map(
+    ({ lines }) =>
+      new Set(
+        lines
+          .flat()
+          .map(labelKey)
+          .filter((w) => /^[a-z]{4,}$/.test(w)),
+      ),
+  );
+  for (const [index, reading] of readings.entries()) {
+    for (const word of tokens[index]) {
+      const support = tokens.filter((view) => view.has(word)).length;
+      reading.score += Math.min(9, word.length) * (support - 1);
+    }
+    reading.score +=
+      reading.lines.filter((row) =>
+        /\b(?:eye drops?|tablets?|capsules?|cream|ointment|syrup|solution|suspension|injection)\b/i.test(
+          row.join(" "),
+        ),
+      ).length * 5;
+  }
   return { lines, readings: readings.sort((a, b) => b.score - a.score) };
 }
 

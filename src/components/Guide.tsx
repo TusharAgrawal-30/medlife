@@ -1,3 +1,4 @@
+import { useCopy } from "@/context/LanguageContext";
 import { Search, ScanLine, Columns2, MessageCircleHeart } from "lucide-react";
 export function Guide({
   compact,
@@ -96,26 +97,33 @@ export function Guide({
   );
 }
 export function Steps() {
+  const trText = useCopy();
   return (
     <section>
-      <h2>How to compare medicines</h2>
+      <h2>{trText("How to compare medicines")}</h2>
       <div className="gridset">
         {(
           [
             [
               ScanLine,
-              "Check the pack",
-              "Find the exact name, strength and dosage form on your medicine label.",
+              trText("Check the pack"),
+              trText(
+                "Find the exact name, strength and dosage form on your medicine label.",
+              ),
             ],
             [
               Columns2,
-              "Compare formulations",
-              "Choose a reviewed result to see matched ingredients and available pack prices.",
+              trText("Compare formulations"),
+              trText(
+                "Choose a reviewed result to see matched ingredients and available pack prices.",
+              ),
             ],
             [
               MessageCircleHeart,
-              "Ask a pharmacist",
-              "Check with your doctor or pharmacist before switching medicines.",
+              trText("Ask a pharmacist"),
+              trText(
+                "Check with your doctor or pharmacist before switching medicines.",
+              ),
             ],
           ] as const
         ).map(([Icon, title, copy], i) => (

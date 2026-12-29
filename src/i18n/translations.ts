@@ -12,7 +12,7 @@ export const LANGUAGE_LABELS: Record<
 export const TRANSLATIONS = {
   en: {
     nav: {
-      alternatives:"Generic alternatives",
+      alternatives: "Generic alternatives",
       medicines: "Find medicines",
       schemes: "Healthcare schemes",
       pharmacy: "Nearby pharmacies",
@@ -30,11 +30,11 @@ export const TRANSLATIONS = {
   },
   hi: {
     nav: {
-      alternatives:"जेनेरिक विकल्प",
-      medicines: "दवा विकल्प",
+      alternatives: "जेनेरिक विकल्प",
+      medicines: "दवा खोजें",
       schemes: "सरकारी योजनाएं",
-      pharmacy: "फार्मेसी जांच",
-      saved: "केयर किट",
+      pharmacy: "पास की फ़ार्मेसी",
+      saved: "सहेजे गए",
     },
     home: {
       searchNow: "अभी खोजें",
@@ -48,11 +48,11 @@ export const TRANSLATIONS = {
   },
   kn: {
     nav: {
-      alternatives:"ಜೆನೆರಿಕ್ ಪರ್ಯಾಯಗಳು",
-      medicines: "ಔಷಧಿ ಪರ್ಯಾಯಗಳು",
+      alternatives: "ಜೆನೆರಿಕ್ ಪರ್ಯಾಯಗಳು",
+      medicines: "ಔಷಧ ಹುಡುಕಿ",
       schemes: "ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು",
-      pharmacy: "ಫಾರ್ಮಸಿ ಪರಿಶೀಲನೆ",
-      saved: "ಕೇರ್ ಕಿಟ್",
+      pharmacy: "ಹತ್ತಿರದ ಔಷಧ ಅಂಗಡಿಗಳು",
+      saved: "ಉಳಿಸಿದವು",
     },
     home: {
       searchNow: "ಈಗ ಹುಡುಕಿ",

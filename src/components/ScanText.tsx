@@ -17,6 +17,8 @@ const text = {
     light: "Light print",
     sideways: "Sideways",
     dark: "Dark print",
+    detail: "Fine print",
+    vertical: "Vertical",
   },
   hi: {
     title: "फ़ोटो में लिखा पाठ",
@@ -30,6 +32,8 @@ const text = {
     light: "हल्के अक्षर",
     sideways: "घुमाकर",
     dark: "गहरे अक्षर",
+    detail: "बारीक अक्षर",
+    vertical: "लंबवत",
   },
   kn: {
     title: "ಫೋಟೋದಲ್ಲಿರುವ ಪಠ್ಯ",
@@ -43,6 +47,8 @@ const text = {
     light: "ತಿಳಿ ಮುದ್ರಣ",
     sideways: "ತಿರುಗಿಸಿದ",
     dark: "ಗಾಢ ಮುದ್ರಣ",
+    detail: "ಸಣ್ಣ ಅಕ್ಷರಗಳು",
+    vertical: "ಲಂಬವಾಗಿ",
   },
 };
 

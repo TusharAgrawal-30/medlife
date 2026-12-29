@@ -1,4 +1,6 @@
 "use client";
+import { useCopy } from "@/context/LanguageContext";
+
 import { useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { useData } from "./api";
@@ -32,6 +34,7 @@ const languages = [
   "ar",
 ];
 export function Translate({ text }: { text: string }) {
+  const trText = useCopy();
   const { lang } = useLanguage();
   const [target, set] = useState<string>(lang === "en" ? "hi" : lang);
   const [note, message] = useState("");
@@ -68,14 +71,15 @@ export function Translate({ text }: { text: string }) {
   }
   return (
     <details>
-      <summary>Translate on this device</summary>
+      <summary>{trText("Translate on this device")}</summary>
       <p>
-        Medicine names and strengths stay as printed. A language pack may be
-        required.
+        {trText(
+          "Medicine names and strengths stay as printed. A language pack may be required.",
+        )}
       </p>
       <div className="row">
         <select
-          aria-label="Translate into"
+          aria-label={trText("Translate into")}
           value={target}
           disabled={busy}
           onChange={(e) => {
@@ -91,10 +95,10 @@ export function Translate({ text }: { text: string }) {
           ))}
         </select>
         <button disabled={busy} type="button" onClick={translate}>
-          Translate
+          {trText("Translate")}
         </button>
       </div>
-      <small role="status">{note}</small>
+      <small role="status">{trText(note)}</small>
       {result && (
         <p lang={target} dir="auto">
           {result}
@@ -105,6 +109,7 @@ export function Translate({ text }: { text: string }) {
 }
 
 export function ProgrammeSearch({ query }: { query: string }) {
+  const trText = useCopy();
   const [term, change] = useState(query);
   const [submitted, search] = useState("");
   const result = useData<{ link: string; title: string }[]>(
@@ -112,10 +117,11 @@ export function ProgrammeSearch({ query }: { query: string }) {
   );
   return (
     <section className="resources">
-      <h2>Find more government health programmes</h2>
+      <h2>{trText("Find more government health programmes")}</h2>
       <p>
-        Search official myScheme pages by state or benefit. Serper receives your
-        search words. Leave out personal information.
+        {trText(
+          "Search official myScheme pages by state or benefit. Serper receives your search words. Leave out personal information.",
+        )}
       </p>
       <form
         className="row"
@@ -125,8 +131,8 @@ export function ProgrammeSearch({ query }: { query: string }) {
         }}
       >
         <input
-          aria-label="Government programme topic"
-          placeholder="e.g. Karnataka hospital cover"
+          aria-label={trText("Government programme topic")}
+          placeholder={trText("e.g. Karnataka hospital cover")}
           value={term}
           maxLength={120}
           onChange={(e) => {
@@ -134,12 +140,13 @@ export function ProgrammeSearch({ query }: { query: string }) {
             search("");
           }}
         />
-        <button disabled={!term.trim()}>Search myScheme</button>
+        <button disabled={!term.trim()}>{trText("Search myScheme")}</button>
       </form>
       {result.data?.length === 0 ? (
         <p role="status">
-          No matching myScheme programmes found for “{submitted}”. Try another
-          state or benefit.
+          {trText("No matching myScheme programmes found for “")}
+          {submitted}
+          {trText("”. Try another state or benefit.")}
         </p>
       ) : (
         result.status

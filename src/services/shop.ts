@@ -9,10 +9,12 @@ export const stores = {
 const searchPages: Record<keyof typeof stores, string> = {
   "1mg.com": "https://www.1mg.com/search/all?name=",
   "pharmeasy.in": "https://pharmeasy.in/search/all?name=",
-  "apollopharmacy.in": "https://www.apollopharmacy.in/search-medicines/",
+  "apollopharmacy.in": "https://www.apollopharmacy.in/",
   "netmeds.com": "https://www.netmeds.com/products?q=",
 };
 export function storeSearchUrl(domain: keyof typeof stores, name: string) {
+  // Apollo rejects its search deep links with HTTP 403.
+  if (domain === "apollopharmacy.in") return searchPages[domain];
   return searchPages[domain] + encodeURIComponent(name);
 }
 

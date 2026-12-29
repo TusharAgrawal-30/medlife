@@ -1,4 +1,6 @@
 "use client";
+import { useCopy } from "@/context/LanguageContext";
+
 import { PharmacyLinks } from "./PharmacyLinks";
 import { Translate, ProgrammeSearch } from "./Access";
 
@@ -11,6 +13,7 @@ import { Nearby } from "./Nearby";
 import { ScanPack } from "./ScanPack";
 import { BrandSearch } from "./BrandSearch";
 function Listen({ text, lang }: { text: string; lang: string }) {
+  const trText = useCopy();
   const [msg, set] = useState("");
   return (
     <>
@@ -38,7 +41,7 @@ function Listen({ text, lang }: { text: string; lang: string }) {
       >
         {lang === "hi" ? "सुनें" : lang === "kn" ? "ಆಲಿಸಿ" : "Listen"}
       </button>
-      <span role="status">{msg}</span>
+      <span role="status">{trText(msg)}</span>
     </>
   );
 }
@@ -56,28 +59,32 @@ function Card({
   full?: boolean;
   saved?: boolean;
 }) {
+  const trText = useCopy();
   const { lang } = useLanguage(),
     { id, name, kind, details: d } = item;
   const tr = lang === "en" ? undefined : d.translations?.[lang],
     v = { ...d, ...tr };
+  const displayName = tr?.name ?? (kind === "schemes" ? trText(name) : name);
+  const summary = trText(v.summary);
   const [removed, set] = useState(false);
   if (removed) return null;
   return (
     <article>
       <small>
-        {item.category} · {item.region || item.authority || kind}
+        {trText(item.category)} ·{" "}
+        {trText(item.region || item.authority || kind)}
       </small>
       {reference?.id !== id && (
         <h3>
-          <Link href={"/" + kind + "/" + id + search}>{tr?.name ?? name}</Link>
+          <Link href={"/" + kind + "/" + id + search}>{displayName}</Link>
         </h3>
       )}
       <p>
-        {[item.generic, d.strength, d.form, item.manufacturer]
+        {[item.generic, d.strength, trText(d.form), item.manufacturer]
           .filter(Boolean)
           .join(" · ")}
       </p>
-      {(!full || !v.benefits?.includes(v.summary)) && <p>{v.summary}</p>}
+      {(!full || !v.benefits?.includes(d.summary)) && <p>{summary}</p>}
       {full && kind === "schemes" && (
         <Translate
           text={[d.summary, ...d.eligibility, ...d.benefits, d.instructions]
@@ -90,8 +97,8 @@ function Card({
       )}
       {kind === "schemes" && v.summary && (
         <Listen
-          text={(tr?.name ?? name) + ". " + v.summary}
-          lang={tr ? lang : "en"}
+          text={displayName + ". " + summary}
+          lang={tr || summary !== d.summary ? lang : "en"}
         />
       )}
       {d.price && (
@@ -124,16 +131,18 @@ function Card({
           }).map(([label, values]) =>
             values?.length ? (
               <section key={label}>
-                <h4>{label}</h4>
+                <h4>{trText(label)}</h4>
                 <ul>
                   {values.map((s, i) => (
                     <li key={i}>
                       {label === "Eligibility" ? (
                         <label className="criterion">
-                          <input type="checkbox" /> {s}
+                          <input type="checkbox" /> {trText(s)}
                         </label>
+                      ) : label === "Benefits" && s === d.summary ? (
+                        summary
                       ) : (
-                        s
+                        trText(s)
                       )}
                     </li>
                   ))}
@@ -141,16 +150,17 @@ function Card({
               </section>
             ) : null,
           )}
-          <p>{v.instructions}</p>
+          <p>{v.instructions && trText(v.instructions)}</p>
           {v.application && (
             <a href={v.application} target="_blank" rel="noopener noreferrer">
-              Official application ↗
+              {trText("Official application ↗")}
             </a>
           )}
           {kind === "schemes" && (
             <p>
-              Use the checklist privately. Your selections are not saved. Only
-              the issuing authority can confirm eligibility and approval.
+              {trText(
+                "Use the checklist privately. Your selections are not saved. Only the issuing authority can confirm eligibility and approval.",
+              )}
             </p>
           )}
           {kind === "pharmacies" && (
@@ -158,7 +168,7 @@ function Card({
               <p>
                 {d.address} {d.phone} {d.hours}
               </p>
-              {!d.inventory.length && <p>Availability unknown</p>}
+              {!d.inventory.length && <p>{trText("Availability unknown")}</p>}
               {d.inventory.map((i) => (
                 <Inventory key={i.productId} row={i} />
               ))}
@@ -167,7 +177,9 @@ function Card({
         </>
       )}
       <div className="row">
-        <small>Verified {date(item.verifiedAt)}</small>
+        <small>
+          {trText("Verified")} {date(item.verifiedAt)}
+        </small>
       </div>
       {kind !== "pharmacies" && (
         <button
@@ -181,11 +193,11 @@ function Card({
                 );
                 set(Boolean(saved));
               },
-              saved ? "Removed" : "Saved",
+              saved ? trText("Removed") : trText("Saved"),
             )
           }
         >
-          {saved ? "Remove" : "Save"}
+          {saved ? trText("Remove") : trText("Save")}
         </button>
       )}
     </article>
@@ -193,15 +205,18 @@ function Card({
 }
 function Inventory({ row }: { row: Item["details"]["inventory"][number] }) {
   const { data } = useData<Item>("medicines/" + row.productId);
+  const trText = useCopy();
   const [now] = useState(() => Date.now());
   return data ? (
     <p>
       {data.name} ·{" "}
-      {now - Date.parse(row.verifiedAt) > 3600000
-        ? "Availability unknown"
-        : row.available
-          ? "Verified in stock"
-          : "Verified out of stock"}{" "}
+      {trText(
+        now - Date.parse(row.verifiedAt) > 3600000
+          ? "Availability unknown"
+          : row.available
+            ? "Verified in stock"
+            : "Verified out of stock",
+      )}{" "}
       · {new Date(row.verifiedAt).toLocaleString()}{" "}
       {row.price && "₹" + row.price.paise / 100 + " / " + row.price.pack}
     </p>
@@ -220,6 +235,7 @@ export function Results({
   initialPage?: number;
   saved?: boolean;
 }) {
+  const trText = useCopy();
   const [page, set] = useState(initialPage);
   const search = path.startsWith("schemes?")
     ? path.slice("schemes".length) + "&page=" + page
@@ -243,10 +259,12 @@ export function Results({
       {data?.length === 0 ? (
         <p role="status">
           {saved
-            ? "Nothing saved here yet."
+            ? trText("Nothing saved here yet.")
             : path.includes("q=") && !path.includes("q=&")
-              ? "No matches found. Check the spelling or try a broader search."
-              : "No reviewed records are published here yet."}
+              ? trText(
+                  "No matches found. Check the spelling or try a broader search.",
+                )
+              : trText("No reviewed records are published here yet.")}
         </p>
       ) : (
         status
@@ -259,7 +277,11 @@ export function Results({
                 {item.name}
                 <br />
                 <small>
-                  {[item.generic, item.details.strength, item.details.form]
+                  {[
+                    item.generic,
+                    item.details.strength,
+                    trText(item.details.form),
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </small>
@@ -274,9 +296,11 @@ export function Results({
       </div>
       {!featured && (
         <div className="row">
-          {page > 1 && <button onClick={() => set(page - 1)}>Previous</button>}
+          {page > 1 && (
+            <button onClick={() => set(page - 1)}>{trText("Previous")}</button>
+          )}
           {data?.length === 12 && (
-            <button onClick={() => set(page + 1)}>Next</button>
+            <button onClick={() => set(page + 1)}>{trText("Next")}</button>
           )}
         </div>
       )}
@@ -288,6 +312,7 @@ type Comparison = {
   other: [string, string, string][];
 };
 function MedicineInfo({ item }: { item: Item }) {
+  const trText = useCopy();
   const result = useData<{ items: Comparison[] }>(
     "india/compare?q=" + encodeURIComponent(item.name),
   );
@@ -305,7 +330,7 @@ function MedicineInfo({ item }: { item: Item }) {
   const match = matches?.length === 1 ? matches[0] : undefined;
   return (
     <section className="medicineProfile">
-      <h2>Medicine details</h2>
+      <h2>{trText("Medicine details")}</h2>
       <dl>
         {Object.entries({
           "Active ingredient": item.generic,
@@ -316,18 +341,23 @@ function MedicineInfo({ item }: { item: Item }) {
         }).map(([k, v]) =>
           v ? (
             <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
+              <dt>{trText(k)}</dt>
+              <dd>{trText(v)}</dd>
             </div>
           ) : null,
         )}
       </dl>
       {match && match.other.length > 0 && (
         <>
-          <h3>Other brands with the same listed ingredient and strength</h3>
+          <h3>
+            {trText(
+              "Other brands with the same listed ingredient and strength",
+            )}
+          </h3>
           <p>
-            These are Indian directory matches. A pharmacist should check
-            whether they are interchangeable.
+            {trText(
+              "These are Indian directory matches. A pharmacist should check whether they are interchangeable.",
+            )}
           </p>
           <ul>
             {match.other.map(([name, composition, maker]) => (
@@ -340,8 +370,9 @@ function MedicineInfo({ item }: { item: Item }) {
             ))}
           </ul>
           <small>
-            Company and brand listings from the Indian Pharmaceutical Products
-            directory on Kaggle.
+            {trText(
+              "Company and brand listings from the Indian Pharmaceutical Products directory on Kaggle.",
+            )}
           </small>
         </>
       )}
@@ -349,12 +380,13 @@ function MedicineInfo({ item }: { item: Item }) {
   );
 }
 function Reference({ url }: { url: string }) {
+  const trText = useCopy();
   const host = new URL(url).hostname.replace(/^www\./, "");
   return (
     <section className="resources">
-      <h2>External reference</h2>
+      <h2>{trText("External reference")}</h2>
       <a href={url} target="_blank" rel="noopener noreferrer">
-        Open full page on {host === "1mg.com" ? "Tata 1mg" : host} ↗
+        {trText("Open full page on")} {host === "1mg.com" ? "Tata 1mg" : host} ↗
       </a>
     </section>
   );
@@ -366,6 +398,7 @@ export function Detail({
   path: string;
   schemeParams: string;
 }) {
+  const trText = useCopy();
   const { data, status } = useData<Item>(path);
   const { lang } = useLanguage();
   const meds = data?.kind === "medicines";
@@ -396,25 +429,26 @@ export function Detail({
           <h1>
             {lang === "en"
               ? data.name
-              : (data.details.translations?.[lang]?.name ?? data.name)}
+              : (data.details.translations?.[lang]?.name ??
+                (meds ? data.name : trText(data.name)))}
           </h1>
           {meds && <MedicineInfo item={data} />}
           <Card item={data} reference={data} full />
           {meds && (
             <section>
-              <h2>Reviewed alternatives</h2>
+              <h2>{trText("Reviewed alternatives")}</h2>
               <p>
-                These comparisons use linked catalogue records with matching
-                ingredients, strength and form. Ask a pharmacist to check
-                suitability before switching.
+                {trText(
+                  "These comparisons use linked catalogue records with matching ingredients, strength and form. Ask a pharmacist to check suitability before switching.",
+                )}
               </p>
               {alternatives.data?.length === 0 ? (
                 <p>
-                  No reviewed pair yet.{" "}
+                  {trText("No reviewed pair yet.")}{" "}
                   <Link
                     href={"/alternatives?q=" + encodeURIComponent(data.generic)}
                   >
-                    Search by ingredient →
+                    {trText("Search by ingredient →")}
                   </Link>
                 </p>
               ) : (
@@ -429,10 +463,10 @@ export function Detail({
           )}
           {meds && data.details.matchedClinicalRxcui && (
             <article>
-              <h2>US label · openFDA</h2>
+              <h2>{trText("US label · openFDA")}</h2>
               {label.status ??
                 (!label.data
-                  ? "No matched label available."
+                  ? trText("No matched label available.")
                   : Object.entries(label.data)
                       .filter(([k]) => k !== "openfda")
                       .map(([k, v]) => (
@@ -445,7 +479,7 @@ export function Detail({
           )}
           {meds && (
             <section>
-              <h2>Find at Indian pharmacies</h2>
+              <h2>{trText("Find at Indian pharmacies")}</h2>
               <PharmacyLinks
                 name={[data.name, data.details.form].filter(Boolean).join(" ")}
               />
@@ -470,6 +504,7 @@ export function Directory({
   initial: string;
   alternatives: boolean;
 }) {
+  const trText = useCopy();
   const {
       t: {
         nav: n,
@@ -529,10 +564,16 @@ export function Directory({
                 kn: "ಬ್ರ್ಯಾಂಡ್ ಅಥವಾ ಘಟಕವನ್ನು ಹುಡುಕಿ. ಪ್ಯಾಕ್ ಮೇಲಿನ ಹೆಸರು ಮತ್ತು ಪ್ರಮಾಣ ಪರಿಶೀಲಿಸಿ.",
               }[lang]
             : med
-              ? "Search Indian medicines by brand name or active ingredient."
+              ? trText(
+                  "Search Indian medicines by brand name or active ingredient.",
+                )
               : scheme
-                ? "Explore benefits, eligibility and official application links."
-                : "Find a pharmacy by city or PIN code and check contact details."
+                ? trText(
+                    "Explore benefits, eligibility and official application links.",
+                  )
+                : trText(
+                    "Find a pharmacy by city or PIN code and check contact details.",
+                  )
         }
       >
         <form
@@ -547,10 +588,10 @@ export function Directory({
           <input
             aria-label={
               med
-                ? "Medicine name"
+                ? trText("Medicine name")
                 : scheme
-                  ? "Scheme name"
-                  : "City or PIN code"
+                  ? trText("Scheme name")
+                  : trText("City or PIN code")
             }
             type="search"
             list="matches"
@@ -574,7 +615,7 @@ export function Directory({
                       hi: "योजना या राज्य",
                       kn: "ಯೋಜನೆ ಅಥವಾ ರಾಜ್ಯ",
                     }[lang]
-                  : "City or PIN code"
+                  : trText("City or PIN code")
             }
           />
           <button>{useSearchLabel}</button>
@@ -598,39 +639,46 @@ export function Directory({
       {!med && !scheme && <Nearby q={q} />}
       {!!categories.data?.length && (
         <details className="filters">
-          <summary>Filters and sorting</summary>
+          <summary>{trText("Filters and sorting")}</summary>
           <div className="row">
-            <select aria-label="Category" {...field("category")}>
-              <option value="">All categories</option>
+            <select aria-label={trText("Category")} {...field("category")}>
+              <option value="">{trText("All categories")}</option>
               {categories.data?.map((c) => (
-                <option key={c.category}>{c.category}</option>
+                <option key={c.category} value={c.category}>
+                  {trText(c.category)}
+                </option>
               ))}
             </select>
             {scheme && (
               <>
                 <input
-                  aria-label="State"
-                  placeholder="State"
+                  aria-label={trText("State")}
+                  placeholder={trText("State")}
                   {...field("region")}
                 />
-                <select aria-label="Authority" {...field("authority")}>
-                  <option value="">All authorities</option>
-                  <option>Central Govt</option>
-                  <option>State Govt</option>
+                <select
+                  aria-label={trText("Authority")}
+                  {...field("authority")}
+                >
+                  <option value="">{trText("All authorities")}</option>
+                  <option value="Central Govt">{trText("Central Govt")}</option>
+                  <option value="State Govt">{trText("State Govt")}</option>
                 </select>
               </>
             )}
-            <select aria-label="Sort" {...field("sort")}>
+            <select aria-label={trText("Sort")} {...field("sort")}>
               <option value="asc">A–Z</option>
               <option value="desc">Z–A</option>
             </select>
-            <button onClick={() => set({ q })}>Reset filters</button>
+            <button onClick={() => set({ q })}>
+              {trText("Reset filters")}
+            </button>
           </div>
         </details>
       )}
       {scheme && (
         <section aria-live="polite">
-          <h2>{q ? "Results for “" + q + "”" : n.schemes}</h2>
+          <h2>{q ? trText("Results for “") + q + "”" : n.schemes}</h2>
           <Results
             key={path + ":" + initialPage}
             path={path}
@@ -644,12 +692,12 @@ export function Directory({
       {scheme && <ProgrammeSearch key={"programmes:" + q} query={q} />}
       {scheme && (
         <section className="resources">
-          <h2>Government portals</h2>
+          <h2>{trText("Government portals")}</h2>
           <a href="https://www.myscheme.gov.in/search/category/Health%20%26%20Wellness">
-            myScheme Health &amp; Wellness directory ↗
+            {trText("myScheme Health & Wellness directory ↗")}
           </a>
           <a href="https://beneficiary.nha.gov.in/">
-            Ayushman Bharat beneficiary portal ↗
+            {trText("Ayushman Bharat beneficiary portal ↗")}
           </a>
         </section>
       )}
@@ -658,40 +706,60 @@ export function Directory({
 }
 
 function ComparisonResults({ q }: { q: string }) {
+  const trText = useCopy();
   const [page, setPage] = useState(1);
-  const { data, status } = useData<{ items: Comparison[]; count: number; suggestion?: string }>(
+  const { data, status } = useData<{
+    items: Comparison[];
+    count: number;
+    suggestion?: string;
+  }>(
     q.length < 2
       ? ""
       : "india/compare?pairs=1&page=" + page + "&q=" + encodeURIComponent(q),
   );
-  if (q.length < 2) return <p>Enter at least two letters.</p>;
+  if (q.length < 2) return <p>{trText("Enter at least two letters.")}</p>;
   return (
     <section aria-live="polite">
-      <h2>Alternatives for “{q}”</h2>
+      <h2>
+        {trText("Alternatives for “")}
+        {q}”
+      </h2>
       {status}
-      {data?.suggestion && <p>Did you mean <Link href={"/alternatives?q="+encodeURIComponent(data.suggestion)}>{data.suggestion}</Link>?</p>}
+      {data?.suggestion && (
+        <p>
+          {trText("Did you mean")}{" "}
+          <Link href={"/alternatives?q=" + encodeURIComponent(data.suggestion)}>
+            {data.suggestion}
+          </Link>
+          ?
+        </p>
+      )}
       {data?.count === 0 && (
         <p>
-          No matching tablet comparison. Check the spelling and strength or try
-          the active ingredient.
+          {trText(
+            "No matching tablet comparison. Check the spelling and strength or try the active ingredient.",
+          )}
         </p>
       )}
       {!!data?.count && (
         <p>
-          These tablets share a listed ingredient and strength. Confirm the
-          formulation and suitability with a pharmacist before switching.
+          {trText(
+            "These tablets share a listed ingredient and strength. Confirm the formulation and suitability with a pharmacist before switching.",
+          )}
         </p>
       )}
       {data?.items.map(({ row, other }) => (
         <article className="tile" key={row[0]}>
-          <h3>{row[1]} · Tablet</h3>
+          <h3>
+            {row[1]} · {trText("Tablet")}
+          </h3>
           <p>
             <strong>{row[0]}</strong> · {row[2]}
           </p>
           <details open={data.items.length === 1}>
             <summary>
-              Compare {other.length} other{" "}
-              {other.length === 1 ? "brand" : "brands"}
+              {trText("Compare")} {other.length} {trText("other")}{" "}
+              {other.length === 1 ? trText("brand") : trText("brands")}
             </summary>
             <ul>
               {other.map(([brand, , maker]) => (
@@ -706,14 +774,14 @@ function ComparisonResults({ q }: { q: string }) {
       {data && data.count > 12 && (
         <div className="row">
           <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-            Previous
+            {trText("Previous")}
           </button>
           {page} / {Math.ceil(data.count / 12)}
           <button
             disabled={page * 12 >= data.count}
             onClick={() => setPage(page + 1)}
           >
-            Next
+            {trText("Next")}
           </button>
         </div>
       )}
