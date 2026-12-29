@@ -1,4 +1,5 @@
 "use client";
+import { useMedicineText } from "@/i18n/medicine";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -83,6 +84,7 @@ export function SearchBox() {
   );
 }
 export function Frame({ children }: { children: React.ReactNode }) {
+  const msg = useMedicineText();
   const router = useRouter(),
     navigate = (url: string) => {
       router.replace(url);
@@ -99,16 +101,16 @@ export function Frame({ children }: { children: React.ReactNode }) {
     "user/profile?view=" + encodeURIComponent(path),
   ).data;
   const links = [
-    ["dashboard", "Overview", LayoutDashboard],
+    ["dashboard", msg("Overview"), LayoutDashboard],
     ["medicines", n.medicines, Pill],
     ["alternatives", n.alternatives, Columns2],
     ["schemes", n.schemes, ShieldCheck],
     ["availability", n.pharmacy, MapPin],
     ["saved", n.saved, Bookmark],
-    ["profile", "Profile", UserRound],
-    ["settings", "Settings", Settings],
+    ["profile", msg("Profile"), UserRound],
+    ["settings", msg("Settings"), Settings],
     ...(user?.role === "ADMIN"
-      ? [["admin", "Administration", ShieldCheck] as const]
+      ? [["admin", msg("Administration"), ShieldCheck] as const]
       : []),
   ] as const;
   return (
@@ -122,14 +124,14 @@ export function Frame({ children }: { children: React.ReactNode }) {
       }}
     >
       <a className="skip" href="#content">
-        Skip to content
+        {msg("Skip to content")}
       </a>
       <header>
         <button
           id="menu"
           aria-expanded={open}
           aria-controls="routes"
-          aria-label="Menu"
+          aria-label={msg("Menu")}
           onClick={() => toggle(!open)}
         >
           <Menu />
@@ -151,7 +153,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <select
-          aria-label="Language"
+          aria-label={msg("Language")}
           value={lang}
           onChange={(e) => setLang(e.target.value as Language)}
         >
@@ -162,14 +164,14 @@ export function Frame({ children }: { children: React.ReactNode }) {
           ))}
         </select>
         <button
-          aria-label="Switch theme"
+          aria-label={msg("Switch theme")}
           onClick={() => document.body.classList.toggle("dark")}
         >
           <Moon size={18} />
         </button>
         {user ? (
           <details>
-            <summary>Account</summary>
+            <summary>{msg("Account")}</summary>
             <article className="accountlinks">
               {links
                 .filter(([k]) =>
@@ -196,13 +198,13 @@ export function Frame({ children }: { children: React.ReactNode }) {
                   })
                 }
               >
-                Sign out
+                {msg("Sign out")}
               </button>
             </article>
           </details>
         ) : (
           <Link className="signin" href="/login">
-            Sign in
+            {msg("Sign in")}
           </Link>
         )}
       </header>

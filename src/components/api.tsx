@@ -1,4 +1,5 @@
 "use client";
+import { useMedicineText } from "@/i18n/medicine";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -6,7 +7,7 @@ import type { z } from "zod";
 import type { record } from "@/services/catalog";
 export type Item = Omit<z.output<typeof record>, "source"> & {
   source: { url: string };
-  possibleSpelling?:string;
+  possibleSpelling?: string;
   verifiedAt: string;
   status: string;
 };
@@ -27,6 +28,7 @@ export async function api(
   return result.data;
 }
 export function useData<T>(path: string) {
+  const msg = useMedicineText();
   const [state, set] = useState<{ path: string; data?: T; error?: string }>({
     path: "",
   });
@@ -52,13 +54,16 @@ export function useData<T>(path: string) {
     data: current?.data,
     status: !path ? null : current?.error ? (
       <p role="status">
-        {current.error} <button onClick={() => location.reload()}>Retry</button>
+        {msg("Service unavailable") === "Service unavailable"
+          ? current.error
+          : msg("Service unavailable")}{" "}
+        <button onClick={() => location.reload()}>{msg("Retry")}</button>
       </p>
     ) : current?.data === undefined ? (
-      <p className="animate-pulse p-4 rounded-lg">Loading…</p>
+      <p className="animate-pulse p-4 rounded-lg">{msg("Loading…")}</p>
     ) : current.data === null ||
       (Array.isArray(current.data) && !current.data.length) ? (
-      <p>No results available.</p>
+      <p>{msg("No results available.")}</p>
     ) : null,
   };
 }

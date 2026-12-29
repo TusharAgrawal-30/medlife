@@ -37,6 +37,7 @@ export function ScanPack({
 }) {
   const { lang } = useLanguage();
   const copy = scannerCopy[lang];
+  const [script, setScript] = useState("eng");
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -246,19 +247,23 @@ export function ScanPack({
     try {
       const { createWorker } = await import("tesseract.js");
       const root = location.origin + "/ocr";
-      const worker = await createWorker("eng", 1, {
-        workerPath: root + "/worker.min.js",
-        corePath: root,
-        langPath: root,
-        workerBlobURL: false,
-      });
+      const worker = await createWorker(
+        script === "eng" ? "eng" : ["eng", script],
+        1,
+        {
+          workerPath: root + "/worker.min.js",
+          corePath: root,
+          langPath: root,
+          workerBlobURL: false,
+        },
+      );
       try {
-        const { lines: raw, readings } = await readPack(worker, file);
+        const { lines: raw, adjacent, readings } = await readPack(worker, file);
         if (id !== scanId.current || !active.current) return;
         if (!readings.length) return setNote("noMatch");
         setReadings(readings);
         const candidates = await names()
-          .then((labels) => suggestPack(raw, labels, searchWords))
+          .then((labels) => suggestPack(raw, labels, searchWords, adjacent))
           .catch(() => null);
         if (id !== scanId.current || !active.current) return;
         if (!candidates) return setNote("directoryUnavailable");
@@ -280,6 +285,18 @@ export function ScanPack({
   }
   return (
     <div className="scanPack">
+      <label>
+        {{ en: "Pack language", hi: "पैक की भाषा", kn: "ಪ್ಯಾಕ್‌ನ ಭಾಷೆ" }[lang]}{" "}
+        <select
+          value={script}
+          disabled={busy}
+          onChange={(e) => setScript(e.target.value)}
+        >
+          <option value="eng">English</option>
+          <option value="hin">हिन्दी + English</option>
+          <option value="kan">ಕನ್ನಡ + English</option>
+        </select>
+      </label>
       <input
         hidden
         ref={input}
@@ -378,6 +395,9 @@ export function ScanPack({
       {!!readings.length && (
         <ScanText
           readings={readings}
+          suggestion={
+            lines[0] && (ingredient ? lines[0] + " mg Tablet" : lines[0])
+          }
           busy={busy}
           clear={clearScan}
           search={(value) => {

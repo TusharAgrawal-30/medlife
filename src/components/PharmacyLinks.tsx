@@ -1,8 +1,10 @@
 "use client";
+import { useMedicineText } from "@/i18n/medicine";
 import { useState } from "react";
 import { api } from "./api";
 import { stores, storeSearchUrl } from "@/services/shop";
 export function PharmacyLinks({ name }: { name: string }) {
+  const msg = useMedicineText();
   const [pack, setPack] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState("");
@@ -30,8 +32,9 @@ export function PharmacyLinks({ name }: { name: string }) {
   return (
     <div className="shopLinks">
       <p>
-        Choose a pharmacy. Confirm the name, strength, form and stock on its
-        website.
+        {msg(
+          "Choose a pharmacy. Confirm the name, strength, form and stock on its website.",
+        )}
       </p>
       <div className="row">
         <strong>{name}</strong>
@@ -40,13 +43,13 @@ export function PharmacyLinks({ name }: { name: string }) {
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(name);
-              setMessage("Copied");
+              setMessage(msg("Copied"));
             } catch {
-              setMessage("Select the medicine name to copy it manually.");
+              setMessage(msg("Select the medicine name to copy it manually."));
             }
           }}
         >
-          Copy name
+          {msg("Copy name")}
         </button>
         <small role="status">{message}</small>
       </div>
@@ -58,29 +61,31 @@ export function PharmacyLinks({ name }: { name: string }) {
             disabled={!!pending}
             onClick={() => void search(shop as keyof typeof stores, label)}
           >
-            Search {label} ↗
+            {msg("Search")} · {label} ↗
           </button>
         ))}
       </div>
-      <div role="status">{pending && "Checking " + pending + "…"}</div>
+      <div role="status">
+        {pending && msg("Checking") + " · " + pending + "…"}
+      </div>
       {selection?.query === name && (
         <div className="shopChoice">
           <button type="button" onClick={() => setSelection(null)}>
-            Close
+            {msg("Close")}
           </button>
           <strong>{selection.label}</strong>
           {selection.items.length ? (
             <>
-              <p>Choose the pack that matches your medicine.</p>
+              <p>{msg("Choose the pack that matches your medicine.")}</p>
               <select
-                aria-label="Medicine pack"
+                aria-label={msg("Medicine pack")}
                 value={pack}
                 onChange={(e) => {
                   setPack(e.target.value);
                 }}
               >
                 <option value="" disabled>
-                  Select strength and pack
+                  {msg("Select strength and pack")}
                 </option>
                 {selection.items.map((item) => (
                   <option key={item.link} value={item.link}>
@@ -90,7 +95,7 @@ export function PharmacyLinks({ name }: { name: string }) {
               </select>
               {pack && (
                 <a href={pack} target="_blank" rel="noopener noreferrer">
-                  Open on {selection.label} ↗
+                  {msg("Open on")} · {selection.label} ↗
                 </a>
               )}
             </>
@@ -98,16 +103,16 @@ export function PharmacyLinks({ name }: { name: string }) {
             <>
               <p>
                 {selection.failed
-                  ? "The product lookup is unavailable right now."
-                  : "No exact product page was found here."}{" "}
-                Check availability on the pharmacy’s own search.
+                  ? msg("The product lookup is unavailable right now.")
+                  : msg("No exact product page was found here.")}{" "}
+                {msg("Check availability on the pharmacy’s own search.")}
               </p>
               <a
                 href={storeSearchUrl(selection.shop, name)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Search “{name}” on {selection.label} ↗
+                {msg("Search")} · {name} · {selection.label} ↗
               </a>
             </>
           )}

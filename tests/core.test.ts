@@ -586,3 +586,19 @@ test("pharmacy links keep the brand, strength, and dosage form together", () => 
     "https://www.1mg.com/search/all?name=Example%20LS%20Syrup",
   );
 });
+
+import { comparisonForm } from "../src/services/products";
+test("directory comparisons require explicit strengths and unambiguous pack forms", () => {
+  assert.equal(comparisonForm(["Example Cream", "Ingredient (1% w/w)", "Maker"]), "cream");
+  assert.equal(comparisonForm(["Example Shampoo", "Ingredient (2% w/v)", "Maker"]), "shampoo");
+  assert.equal(comparisonForm(["Example 2% Cream", "Ingredient (1% w/w)", "Maker"]), undefined);
+  assert.equal(comparisonForm(["Example Cream", "Ingredient (1%)", "Maker"]), undefined);
+  assert.equal(comparisonForm(["Example SR Capsule", "Ingredient (10mg)", "Maker"]), undefined);
+  assert.equal(comparisonForm(["Example Drops", "Ingredient (10mg/ml)", "Maker"]), undefined);
+});
+
+test("OCR joins neighbouring brand fragments only with catalogue evidence", () => {
+  const words = [{ text: "Velo", confidence: 85 }, { text: "rana", confidence: 82 }];
+  assert.deepEqual(printedSearches([{ words }], new Set(["velorana"]), new Set()), ["velorana"]);
+  assert.deepEqual(printedSearches([{ words }], new Set(), new Set()), []);
+});

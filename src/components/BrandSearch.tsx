@@ -1,4 +1,5 @@
 "use client";
+import { useMedicineText } from "@/i18n/medicine";
 import { useState } from "react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
@@ -17,23 +18,45 @@ export function BrandSearch({
   const [sort, setSort] = useState("asc");
   const [choice, setChoice] = useState("");
   const { lang } = useLanguage();
+  const msg = useMedicineText();
   const { data, status } = useData<Awaited<ReturnType<typeof brandProducts>>>(
     "india/brands?" + new URLSearchParams({ q, page: String(page), sort }),
   );
   const reviewed = useData<Item[]>(
     !compact && q.length >= 2 ? "medicines?q=" + encodeURIComponent(q) : "",
   );
-  if (!data) return status;
+  const reviewedList = reviewed.data?.length ? (
+    <section>
+      <h2>{msg("Reviewed medicines")}</h2>
+      {reviewed.data.map((item) => (
+        <p key={item.id}>
+          <Link href={"/medicines/" + item.id}>
+            {(lang !== "en" && item.details.translations?.[lang]?.name) ||
+              item.name}{" "}
+            · {item.generic} {item.details.strength} {item.details.form}
+          </Link>
+        </p>
+      ))}
+    </section>
+  ) : null;
+  if (!data)
+    return (
+      <>
+        {status}
+        {reviewedList}
+      </>
+    );
   if (!data.count)
     return (
       <>
-        <p role="status">
-          No matching medicine found for “{q}”. Check the name and strength on
-          the pack.
-        </p>
+        {reviewedList ?? (
+          <p role="status">
+            {msg("No matching medicine found")} · {q}
+          </p>
+        )}
         {data.suggestion && (
           <p>
-            Did you mean{" "}
+            {msg("Did you mean")}{" "}
             <Link href={"/medicines?q=" + encodeURIComponent(data.suggestion)}>
               {data.suggestion}
             </Link>
@@ -63,7 +86,7 @@ export function BrandSearch({
         </h2>
         {data.count > 1 && (
           <select
-            aria-label="Sort medicines"
+            aria-label={msg("Sort medicines")}
             value={sort}
             onChange={(e) => {
               go(1);
@@ -77,7 +100,7 @@ export function BrandSearch({
       </div>
       {!compact && (
         <p>
-          Check the ingredients and strength against your pack.{" "}
+          {msg("Check the ingredients and strength against your pack.")}{" "}
           <a
             href={
               "https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products"
@@ -85,7 +108,7 @@ export function BrandSearch({
             target="_blank"
             rel="noreferrer"
           >
-            Directory source ↗
+            {msg("Directory source ↗")}
           </a>
         </p>
       )}
@@ -93,14 +116,14 @@ export function BrandSearch({
         <p>
           <select
             className="brandSelect"
-            aria-label="Medicine brand"
+            aria-label={msg("Medicine brand")}
             value={choice}
             onChange={(e) => setChoice(e.target.value)}
           >
             <option value="">
               {compact
-                ? "Choose your medicine brand"
-                : "All medicines on this page"}
+                ? msg("Choose your medicine brand")
+                : msg("All medicines on this page")}
             </option>
             {names.map((name) => (
               <option key={name}>{name}</option>
@@ -129,10 +152,12 @@ export function BrandSearch({
                 <p>{composition.replace(/(\d)(mg|mcg|ml|g)\b/gi, "$1 $2")}</p>
                 <small>{maker}</small>
                 {detail && (
-                  <Link href={"/medicines/" + detail.id}>View details →</Link>
+                  <Link href={"/medicines/" + detail.id}>
+                    {msg("View details →")}
+                  </Link>
                 )}
                 <details>
-                  <summary>Find at Indian pharmacies</summary>
+                  <summary>{msg("Find at Indian pharmacies")}</summary>
                   <PharmacyLinks name={name} />
                 </details>
               </article>
@@ -140,17 +165,18 @@ export function BrandSearch({
           })}
         </div>
       )}
+      {reviewedList}
       {data.count > 12 && (
         <div>
           <button disabled={page === 1} onClick={() => go(page - 1)}>
-            ← Previous
+            ← {msg("Previous")}
           </button>{" "}
           {page} / {Math.ceil(data.count / 12)}{" "}
           <button
             disabled={page * 12 >= data.count}
             onClick={() => go(page + 1)}
           >
-            Next →
+            {msg("Next")} →
           </button>
         </div>
       )}

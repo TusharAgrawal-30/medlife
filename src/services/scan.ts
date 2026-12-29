@@ -35,7 +35,7 @@ export function scanOptions(
 type Word = {
   text: string;
   confidence: number;
-  bbox?: { y0: number; y1: number };
+  bbox?: { x0?: number; x1?: number; y0: number; y1: number };
 };
 export function packMatches(
   lines: { words: Word[] }[],
@@ -312,6 +312,30 @@ export function printedSearches(
     const tokens = words.map((w) => w.text.replace(/[®™]/g, "").trim());
     for (let i = 0; i < words.length; i++) {
       const token = tokens[i];
+      const next = tokens[i + 1];
+      const a = words[i].bbox,
+        b = words[i + 1]?.bbox;
+      const close =
+        a?.x1 === undefined ||
+        b?.x0 === undefined ||
+        Math.abs(b.x0 - a.x1) <= Math.max(4, a.y1 - a.y0);
+      if (
+        next &&
+        close &&
+        /^[a-z]{2,}$/i.test(token) &&
+        /^[a-z]{2,}$/i.test(next) &&
+        words[i].confidence >= 45 &&
+        words[i + 1].confidence >= 45
+      ) {
+        const joined = (token + next).toLowerCase();
+        if (
+          vocabulary.has(joined) &&
+          !vocabulary.has(token.toLowerCase()) &&
+          !ignored.test(joined)
+        ) {
+          scores.set(joined, { label: joined, score: 185 });
+        }
+      }
       const stem = token.split(/[-\d]/)[0].toLowerCase();
       if (
         words[i].confidence < 73 ||

@@ -7,11 +7,14 @@ import type { Reading } from "./readPack";
 const text = {
   en: {
     title: "Text from the photo",
-    hint: "Tap words to build a search. Check the spelling and numbers against the label. Only the words you submit are looked up.",
+    hint: "Edit the search or tap words from the photo. Check the spelling and numbers against the label. Only the words you submit are looked up.",
     clear: "Clear scan",
     pass: "Text view",
     selected: "Selected words",
     search: "Search medicines",
+    combined: "Combined readings",
+    regions: "Individual lines",
+    straightened: "Cropped and straightened",
     original: "Original",
     colour: "Colour print",
     light: "Light print",
@@ -20,11 +23,14 @@ const text = {
   },
   hi: {
     title: "फ़ोटो में लिखा पाठ",
-    hint: "खोजने के लिए शब्द चुनें। पैक से वर्तनी और अंक मिलाएँ। केवल आपके भेजे शब्द खोजे जाते हैं।",
+    hint: "खोज में बदलाव करें या फ़ोटो से शब्द चुनें। पैक से वर्तनी और अंक मिलाएँ। केवल आपके भेजे शब्द खोजे जाते हैं।",
     clear: "स्कैन हटाएँ",
     pass: "पाठ का दृश्य",
     selected: "चुने हुए शब्द",
     search: "दवाएँ खोजें",
+    combined: "संयुक्त पाठ",
+    regions: "अलग-अलग पंक्तियाँ",
+    straightened: "काटकर सीधा किया गया",
     original: "मूल",
     colour: "रंगीन अक्षर",
     light: "हल्के अक्षर",
@@ -33,11 +39,14 @@ const text = {
   },
   kn: {
     title: "ಫೋಟೋದಲ್ಲಿರುವ ಪಠ್ಯ",
-    hint: "ಹುಡುಕಲು ಪದಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ. ಪ್ಯಾಕ್‌ನಲ್ಲಿರುವ ಅಕ್ಷರಗಳು ಮತ್ತು ಸಂಖ್ಯೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ. ನೀವು ಸಲ್ಲಿಸಿದ ಪದಗಳನ್ನು ಮಾತ್ರ ಹುಡುಕಲಾಗುತ್ತದೆ.",
+    hint: "ಹುಡುಕಾಟವನ್ನು ತಿದ್ದಿ ಅಥವಾ ಫೋಟೋದಿಂದ ಪದಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ. ಪ್ಯಾಕ್‌ನಲ್ಲಿರುವ ಅಕ್ಷರಗಳು ಮತ್ತು ಸಂಖ್ಯೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ. ನೀವು ಸಲ್ಲಿಸಿದ ಪದಗಳನ್ನು ಮಾತ್ರ ಹುಡುಕಲಾಗುತ್ತದೆ.",
     clear: "ಸ್ಕ್ಯಾನ್ ಅಳಿಸಿ",
     pass: "ಪಠ್ಯ ನೋಟ",
     selected: "ಆಯ್ಕೆ ಮಾಡಿದ ಪದಗಳು",
     search: "ಔಷಧಿ ಹುಡುಕಿ",
+    combined: "ಸಂಯೋಜಿತ ಪಠ್ಯ",
+    regions: "ಪ್ರತ್ಯೇಕ ಸಾಲುಗಳು",
+    straightened: "ಕತ್ತರಿಸಿ ನೇರಗೊಳಿಸಿದ ಚಿತ್ರ",
     original: "ಮೂಲ",
     colour: "ಬಣ್ಣದ ಮುದ್ರಣ",
     light: "ತಿಳಿ ಮುದ್ರಣ",
@@ -48,11 +57,13 @@ const text = {
 
 export function ScanText({
   readings,
+  suggestion,
   clear,
   search,
   busy,
 }: {
   readings: Reading[];
+  suggestion?: string;
   clear: () => void;
   search: (value: string) => void;
   busy: boolean;
@@ -62,18 +73,21 @@ export function ScanText({
   const [index, setIndex] = useState(0);
   const [chosen, setChosen] = useState<string[]>([]);
   const reading = readings[index];
-  const value = reading.lines
+  const [edit, setEdit] = useState<string | undefined>();
+  const selected = reading.lines
     .flatMap((line, i) => line.filter((_, j) => chosen.includes(i + "-" + j)))
     .join(" ");
+  const value = edit ?? (selected || suggestion || "");
   return (
     <section className="scanText">
       <div className="row">
-        <h3>{t.title}</h3>
+        <h3>{t.search}</h3>
         {readings.length > 1 && (
           <select
             aria-label={t.pass}
             value={index}
             onChange={(e) => {
+              setEdit(undefined);
               setChosen([]);
               setIndex(Number(e.target.value));
             }}
@@ -90,44 +104,52 @@ export function ScanText({
         </button>
       </div>
       <small>{t.hint}</small>
-      <div className="scanWords" dir="auto">
-        {reading.lines.map((line, i) => (
-          <div key={i}>
-            {line.map((word, j) => {
-              const id = i + "-" + j;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={chosen.includes(id)}
-                  onClick={() =>
-                    setChosen((prev) =>
-                      prev.includes(id)
-                        ? prev.filter((x) => x !== id)
-                        : [...prev, id],
-                    )
-                  }
-                >
-                  {word}
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-      {value && (
-        <div className="row">
-          <output aria-label={t.selected}>{value}</output>
-          <button
-            type="button"
-            disabled={busy || value.length > 120 || value.length < 2}
-            onClick={() => search(value)}
-          >
-            {t.search}
-          </button>
-          {value.length > 120 && <small>{value.length} / 120</small>}
+      <details open={!suggestion}>
+        <summary>{t.title}</summary>
+        <div className="scanWords" dir="auto">
+          {reading.lines.map((line, i) => (
+            <div key={i}>
+              {line.map((word, j) => {
+                const id = i + "-" + j;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={chosen.includes(id)}
+                    onClick={() => {
+                      setEdit(undefined);
+                      setChosen((prev) =>
+                        prev.includes(id)
+                          ? prev.filter((x) => x !== id)
+                          : [...prev, id],
+                      );
+                    }}
+                  >
+                    {word}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </div>
-      )}
+      </details>
+
+      <div className="row">
+        <input
+          aria-label={t.selected}
+          value={value}
+          maxLength={120}
+          onChange={(event) => setEdit(event.target.value)}
+        />
+        <button
+          type="button"
+          disabled={busy || value.length > 120 || value.trim().length < 2}
+          onClick={() => search(value.trim())}
+        >
+          {t.search}
+        </button>
+        {value.length > 120 && <small>{value.length} / 120</small>}
+      </div>
     </section>
   );
 }

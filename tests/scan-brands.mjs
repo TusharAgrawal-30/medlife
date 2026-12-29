@@ -39,7 +39,7 @@ try {
       ctx.fillText("For sale in India", 40, 230);
       return c.toDataURL().split(",")[1];
     }, label);
-    await scanner.locator("input").setInputFiles({
+    await scanner.locator('input[type="file"]').setInputFiles({
       name: "pack.png",
       mimeType: "image/png",
       buffer: Buffer.from(bytes, "base64"),

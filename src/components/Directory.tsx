@@ -1,4 +1,5 @@
 "use client";
+import { useMedicineText } from "@/i18n/medicine";
 import { PharmacyLinks } from "./PharmacyLinks";
 import { Translate, ProgrammeSearch } from "./Access";
 
@@ -220,6 +221,7 @@ export function Results({
   initialPage?: number;
   saved?: boolean;
 }) {
+  const msg = useMedicineText();
   const [page, set] = useState(initialPage);
   const search = path.startsWith("schemes?")
     ? path.slice("schemes".length) + "&page=" + page
@@ -274,9 +276,11 @@ export function Results({
       </div>
       {!featured && (
         <div className="row">
-          {page > 1 && <button onClick={() => set(page - 1)}>Previous</button>}
+          {page > 1 && (
+            <button onClick={() => set(page - 1)}>{msg("Previous")}</button>
+          )}
           {data?.length === 12 && (
-            <button onClick={() => set(page + 1)}>Next</button>
+            <button onClick={() => set(page + 1)}>{msg("Next")}</button>
           )}
         </div>
       )}
@@ -369,6 +373,7 @@ export function Detail({
   const { data, status } = useData<Item>(path);
   const { lang } = useLanguage();
   const meds = data?.kind === "medicines";
+  const msg = useMedicineText();
   const alternatives = useData<Item[]>(meds ? path + "/alternatives" : "");
   const label = useData<Record<string, string[]>>(
     meds && data?.details.matchedClinicalRxcui ? path + "/label" : "",
@@ -445,7 +450,7 @@ export function Detail({
           )}
           {meds && (
             <section>
-              <h2>Find at Indian pharmacies</h2>
+              <h2>{msg("Find at Indian pharmacies")}</h2>
               <PharmacyLinks
                 name={[data.name, data.details.form].filter(Boolean).join(" ")}
               />
@@ -489,6 +494,7 @@ export function Directory({
   }
   const { lang } = useLanguage();
   const [term, change] = useState(initial);
+  const msg = useMedicineText();
   const { q } = filters,
     med = type === "medicines",
     scheme = type === "schemes";
@@ -529,7 +535,9 @@ export function Directory({
                 kn: "ಬ್ರ್ಯಾಂಡ್ ಅಥವಾ ಘಟಕವನ್ನು ಹುಡುಕಿ. ಪ್ಯಾಕ್ ಮೇಲಿನ ಹೆಸರು ಮತ್ತು ಪ್ರಮಾಣ ಪರಿಶೀಲಿಸಿ.",
               }[lang]
             : med
-              ? "Search Indian medicines by brand name or active ingredient."
+              ? msg(
+                  "Search Indian medicines by brand name or active ingredient.",
+                )
               : scheme
                 ? "Explore benefits, eligibility and official application links."
                 : "Find a pharmacy by city or PIN code and check contact details."
@@ -547,7 +555,7 @@ export function Directory({
           <input
             aria-label={
               med
-                ? "Medicine name"
+                ? msg("Medicine name")
                 : scheme
                   ? "Scheme name"
                   : "City or PIN code"
@@ -587,11 +595,10 @@ export function Directory({
       </Guide>
       {med && (
         <ScanPack
-          searchOnly={!alternatives}
+          searchOnly
           choose={(value) => {
             change(value);
-            if (!alternatives) set({ q: value });
-            else if (q) set({ q: "" });
+            set({ q: value });
           }}
         />
       )}
@@ -658,40 +665,98 @@ export function Directory({
 }
 
 function ComparisonResults({ q }: { q: string }) {
+  const msg = useMedicineText();
   const [page, setPage] = useState(1);
-  const { data, status } = useData<{ items: Comparison[]; count: number; suggestion?: string }>(
+  const { lang } = useLanguage();
+  const { data, status } = useData<{
+    items: (Comparison & { form: string })[];
+    known: boolean;
+    forms: string[];
+    count: number;
+    suggestion?: string;
+  }>(
     q.length < 2
       ? ""
       : "india/compare?pairs=1&page=" + page + "&q=" + encodeURIComponent(q),
   );
-  if (q.length < 2) return <p>Enter at least two letters.</p>;
+  const forms: Record<string, [string, string]> = {
+    tablet: ["गोली", "ಮಾತ್ರೆ"],
+    capsule: ["कैप्सूल", "ಕ್ಯಾಪ್ಸೂಲ್"],
+    cream: ["क्रीम", "ಕ್ರೀಮ್"],
+    ointment: ["मरहम", "ಮುಲಾಮು"],
+    gel: ["जेल", "ಜೆಲ್"],
+    lotion: ["लोशन", "ಲೋಷನ್"],
+    shampoo: ["शैम्पू", "ಶಾಂಪೂ"],
+    syrup: ["सिरप", "ಸಿರಪ್"],
+    "eye drop": ["आँख की बूँदें", "ಕಣ್ಣಿನ ಹನಿಗಳು"],
+    "ear drop": ["कान की बूँदें", "ಕಿವಿಯ ಹನಿಗಳು"],
+    "oral solution": ["मौखिक घोल", "ಬಾಯಿಯಿಂದ ತೆಗೆದುಕೊಳ್ಳುವ ದ್ರಾವಣ"],
+    "oral suspension": ["मौखिक सस्पेंशन", "ಬಾಯಿಯಿಂದ ತೆಗೆದುಕೊಳ್ಳುವ ಸಸ್ಪೆನ್ಷನ್"],
+  };
+  function formLabel(form: string) {
+    return lang === "en"
+      ? form
+      : (forms[form.toLowerCase().replace(/s$/, "")]?.[lang === "hi" ? 0 : 1] ??
+          form);
+  }
+  if (q.length < 2) return <p>{msg("Enter at least two letters.")}</p>;
   return (
     <section aria-live="polite">
-      <h2>Alternatives for “{q}”</h2>
+      <h2>
+        {msg("Alternatives")} · {q}
+      </h2>
       {status}
-      {data?.suggestion && <p>Did you mean <Link href={"/alternatives?q="+encodeURIComponent(data.suggestion)}>{data.suggestion}</Link>?</p>}
+      {data && data.forms.length > 1 && (
+        <div className="row">
+          {data.forms.map((form) => (
+            <Link
+              key={form}
+              href={"/alternatives?q=" + encodeURIComponent(q + " " + form)}
+            >
+              {formLabel(form)}
+            </Link>
+          ))}
+        </div>
+      )}
+      {data?.suggestion && (
+        <p>
+          {msg("Did you mean")}{" "}
+          <Link href={"/alternatives?q=" + encodeURIComponent(data.suggestion)}>
+            {data.suggestion}
+          </Link>
+          ?
+        </p>
+      )}
       {data?.count === 0 && (
         <p>
-          No matching tablet comparison. Check the spelling and strength or try
-          the active ingredient.
+          <Link href={"/medicines?q=" + encodeURIComponent(q)}>
+            {data.known
+              ? msg("No matching comparison. Search the medicine directory.")
+              : msg("No matching medicine found")}
+          </Link>
         </p>
       )}
       {!!data?.count && (
         <p>
-          These tablets share a listed ingredient and strength. Confirm the
-          formulation and suitability with a pharmacist before switching.
+          {msg(
+            "These products share a listed ingredient, strength and form. Confirm suitability with a pharmacist.",
+          )}
         </p>
       )}
-      {data?.items.map(({ row, other }) => (
-        <article className="tile" key={row[0]}>
-          <h3>{row[1]} · Tablet</h3>
+      {data?.items.map(({ row, other, form }) => (
+        <article className="tile" key={row[1] + form}>
+          <h3>
+            {row[1]} · {formLabel(form)}
+          </h3>
           <p>
             <strong>{row[0]}</strong> · {row[2]}
           </p>
           <details open={data.items.length === 1}>
             <summary>
-              Compare {other.length} other{" "}
-              {other.length === 1 ? "brand" : "brands"}
+              {msg("Compare {n} other brands").replace(
+                "{n}",
+                String(other.length),
+              )}
             </summary>
             <ul>
               {other.map(([brand, , maker]) => (
@@ -706,14 +771,14 @@ function ComparisonResults({ q }: { q: string }) {
       {data && data.count > 12 && (
         <div className="row">
           <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-            Previous
+            {msg("Previous")}
           </button>
           {page} / {Math.ceil(data.count / 12)}
           <button
             disabled={page * 12 >= data.count}
             onClick={() => setPage(page + 1)}
           >
-            Next
+            {msg("Next")}
           </button>
         </div>
       )}

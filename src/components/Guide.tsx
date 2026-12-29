@@ -1,3 +1,4 @@
+import { useMedicineText } from "@/i18n/medicine";
 import { Search, ScanLine, Columns2, MessageCircleHeart } from "lucide-react";
 export function Guide({
   compact,
@@ -96,26 +97,31 @@ export function Guide({
   );
 }
 export function Steps() {
+  const msg = useMedicineText();
   return (
     <section>
-      <h2>How to compare medicines</h2>
+      <h2>{msg("How to compare medicines")}</h2>
       <div className="gridset">
         {(
           [
             [
               ScanLine,
-              "Check the pack",
-              "Find the exact name, strength and dosage form on your medicine label.",
+              msg("Check the pack"),
+              msg(
+                "Find the exact name, strength and dosage form on your medicine label.",
+              ),
             ],
             [
               Columns2,
-              "Compare formulations",
-              "Choose a reviewed result to see matched ingredients and available pack prices.",
+              msg("Compare formulations"),
+              msg("Compare the listed ingredients, strengths and forms."),
             ],
             [
               MessageCircleHeart,
-              "Ask a pharmacist",
-              "Check with your doctor or pharmacist before switching medicines.",
+              msg("Ask a pharmacist"),
+              msg(
+                "Check with your doctor or pharmacist before switching medicines.",
+              ),
             ],
           ] as const
         ).map(([Icon, title, copy], i) => (

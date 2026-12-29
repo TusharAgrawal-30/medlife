@@ -147,6 +147,7 @@ export async function comparisons(
   checkedOnly = false,
   pairsOnly = false,
 ) {
+  if (pairsOnly && query) return directoryPairs(query, page);
   const rows = await directory();
   if (!groups) {
     const map = new Map<string, Product[]>();
@@ -176,34 +177,6 @@ export async function comparisons(
   }
   const term = key(query);
   if (query && !validTerm(term)) return { count: 0, items: [] };
-  if (pairsOnly && term) {
-    const best = new Map<string, Product>();
-    for (const row of comparable ?? []) {
-      const brand = key(row[0]);
-      if (
-        !matchesMedicine(row[0], term, brand) &&
-        !matchesMedicine(row[1], term)
-      )
-        continue;
-      const k = tabletKey(row)!;
-      if (!best.has(k) || brand === term || brand === term + "tablet")
-        best.set(k, row);
-    }
-    if (!best.size) {
-      const suggestion = await ingredientSuggestion(query);
-      if (suggestion) return { items: [], count: 0, suggestion };
-    }
-    const items = [...best.values()]
-      .slice((page - 1) * 12, page * 12)
-      .map((row) => ({
-        row,
-        other: groups!
-          .get(tabletKey(row)!)!
-          .filter((x) => x[0] !== row[0])
-          .slice(0, 6),
-      }));
-    return { items, count: best.size };
-  }
   const featured = checkedOnly
     ? checked.filter(
         ([brand, generic]) =>
@@ -346,6 +319,95 @@ export function groupFormulations(rows: Iterable<Product>, sort = "asc") {
 
 let featuredFormulations: ReturnType<typeof groupFormulations> | undefined;
 let ingredients: Set<string> | undefined;
+// Limit comparisons to unambiguous pack names and explicit formulation data.
+export function comparisonForm(row: Product) {
+  if (tabletKey(row)) return "Tablet";
+  const pack =
+    /^(?:[a-z][a-z0-9-]*)(?:\s+(\d+(?:\.\d+)?(?:%|mg|mcg)))?\s+(cream|ointment|gel|lotion|shampoo|eye drops?|ear drops?|oral solution|oral suspension|syrup|capsule)$/i.exec(
+      row[0],
+    );
+  const form = pack?.[2];
+  if (!form || row[0].match(modifier)) return;
+  const strength =
+    /^[a-z][a-z -]+\s*\(\d+(?:\.\d+)?\s*(?:%\s*w\/[wv]|mg|mcg|(?:mg|mcg)\s*\/\s*(?:\d+\s*)?ml)\)$/i;
+  const ingredients = row[1].split(" + ");
+  if (!ingredients.every((part) => strength.test(part))) return;
+  if (ingredients.length > 1 && pack?.[1]) return;
+  if (pack?.[1]) {
+    const dose = row[1].split("(")[1].replace(/\s+/g, "").toLowerCase();
+    if (
+      !dose.startsWith(pack[1].toLowerCase()) ||
+      (dose.includes("/") && !dose.includes("%"))
+    )
+      return;
+  }
+  return form.toLowerCase();
+}
+
+let pairIndex: Map<string, Product[]> | undefined;
+async function directoryPairs(query: string, page: number) {
+  const rows = await directory();
+  if (!pairIndex) {
+    const groups = new Map<string, Map<string, Product>>();
+    for (const { row } of rows) {
+      const form = comparisonForm(row);
+      if (!form) continue;
+      const key = form + "|" + row[1].toLowerCase().replace(/\s+/g, "");
+      const group = groups.get(key) ?? new Map<string, Product>();
+      if (!group.has(row[0].toLowerCase()))
+        group.set(row[0].toLowerCase(), row);
+      groups.set(key, group);
+    }
+    pairIndex = new Map(
+      [...groups]
+        .filter(([, group]) => group.size > 1)
+        .map(([key, group]) => [key, [...group.values()]]),
+    );
+  }
+  const requestedForm = query.match(formSuffix)?.[1];
+  const base = requestedForm
+    ? query.slice(0, -requestedForm.length).trim()
+    : query;
+  const term = formulationKey(base);
+  const matches = [];
+  if (validTerm(term))
+    for (const group of pairIndex.values()) {
+      const form = comparisonForm(group[0])!;
+      if (
+        requestedForm &&
+        requestedForm.toLowerCase().replace(/s$/, "") !==
+          form.toLowerCase().replace(/s$/, "")
+      )
+        continue;
+      const row =
+        group.find(
+          ([name]) => formulationKey(name) === formulationKey(query),
+        ) ??
+        group.find(([name, composition]) =>
+          [name, composition, ...composition.split(" + ")].some((value) =>
+            matchesMedicine(value, term, formulationKey(value)),
+          ),
+        );
+      if (row)
+        matches.push({
+          row,
+          form,
+          other: group.filter((item) => item !== row).slice(0, 6),
+        });
+    }
+  matches.sort(
+    (a, b) => Number(a.row[1].includes("+")) - Number(b.row[1].includes("+")),
+  );
+  const known = matches.length > 0 || (await brandProducts(query, 1)).count > 0;
+  return {
+    known,
+    forms: [...new Set(matches.map((item) => item.form))],
+    count: matches.length,
+    items: matches.slice((page - 1) * 12, page * 12),
+    suggestion: !matches.length ? await ingredientSuggestion(query) : undefined,
+  };
+}
+
 async function ingredientSuggestion(query: string) {
   const term = query.trim().toLowerCase();
   if (!/^[a-z]{6,40}$/.test(term)) return;
@@ -471,7 +533,8 @@ export async function brandProducts(query: string, page: number, sort = "asc") {
     plainMg && (!form || /^tablet$/i.test(form))
       ? key(plainMg[1] + plainMg[2] + "tablet")
       : undefined;
-  const formPattern = form && new RegExp("\\b" + form + "\\b", "i");
+  const formPattern =
+    form && new RegExp("\\b" + form.replace(/s$/i, "") + "s?\\b", "i");
   for (const { row, name, ingredients: parts } of rows) {
     const [brand, composition] = row;
     if (formPattern && !formPattern.test(brand)) continue;
@@ -493,7 +556,8 @@ export async function brandProducts(query: string, page: number, sort = "asc") {
       if (form && (/^tablets?$/i.test(form) || term.includes("%"))) {
         const listed = brand.match(formSuffix)?.[1];
         if (
-          listed?.toLowerCase() !== form.toLowerCase() ||
+          listed?.toLowerCase().replace(/s$/, "") !==
+            form.toLowerCase().replace(/s$/, "") ||
           brand.match(modifier)
         )
           continue;
@@ -504,13 +568,15 @@ export async function brandProducts(query: string, page: number, sort = "asc") {
       if (found) (composition.includes("+") ? combined : single).push(row);
     }
   }
-  const matches = exact.length
-    ? exact
-    : brands.length
-      ? brands
-      : single.length
-        ? single
-        : combined;
+  const seen = new Set<string>();
+  const matches = [...exact, ...brands, ...single, ...combined].filter(
+    (row) => {
+      const id = JSON.stringify(row);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    },
+  );
   if (!matches.length && !form && /^[a-z]{6,40}$/i.test(text)) {
     const suggestion = await ingredientSuggestion(text);
     if (suggestion) return result([], 0, suggestion);

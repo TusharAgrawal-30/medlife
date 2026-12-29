@@ -37,7 +37,7 @@ export const scannerCopy = {
     starting: "Starting camera…",
     textOnly: "Text detected. Select words below to search for a medicine.",
     guide:
-      "Frame the printed English text and avoid glare. Photos and full scans stay on this device until cleared.",
+      "Frame the printed text and avoid glare. Photos and full scans stay on this device until cleared.",
     alternatives: "Generic alternatives",
     review:
       "Ask a pharmacist before switching. These listings compare ingredient, strength and tablet form.",
@@ -58,7 +58,7 @@ export const scannerCopy = {
     photo: "दवा के पैक की फ़ोटो",
     preview: "कैमरा पूर्वावलोकन",
     captured: "ली गई दवा के पैक की फ़ोटो",
-    centre: "छपे हुए अंग्रेज़ी नाम और ताकत को बीच में रखें, फिर फ़ोटो लें।",
+    centre: "छपे हुए नाम और ताकत को बीच में रखें, फिर फ़ोटो लें।",
     unavailable: "कैमरा उपलब्ध नहीं है। कैमरे की अनुमति दें या फ़ोटो चुनें।",
     wait: "कैमरा पूर्वावलोकन की प्रतीक्षा करें।",
     focus: "देखें कि लिखा हुआ साफ़ दिख रहा है।",
@@ -77,7 +77,7 @@ export const scannerCopy = {
     starting: "कैमरा शुरू हो रहा है…",
     textOnly: "पाठ मिला। दवा खोजने के लिए नीचे शब्द चुनें।",
     guide:
-      "छपे अंग्रेज़ी शब्दों को फ़्रेम में रखें और चमक से बचें। फ़ोटो और पूरा पाठ इसी डिवाइस पर रहते हैं।",
+      "छपे शब्दों को फ़्रेम में रखें और चमक से बचें। फ़ोटो और पूरा पाठ इसी डिवाइस पर रहते हैं।",
     alternatives: "जेनेरिक विकल्प",
     review:
       "दवा बदलने से पहले फार्मासिस्ट से पूछें। ये सूचियाँ घटक, ताकत और गोली के रूप की तुलना करती हैं।",
@@ -98,7 +98,7 @@ export const scannerCopy = {
     photo: "ಔಷಧದ ಪ್ಯಾಕ್ ಫೋಟೋ",
     preview: "ಕ್ಯಾಮೆರಾ ಪೂರ್ವವೀಕ್ಷಣೆ",
     captured: "ತೆಗೆದ ಔಷಧದ ಪ್ಯಾಕ್ ಫೋಟೋ",
-    centre: "ಮುದ್ರಿತ ಇಂಗ್ಲಿಷ್ ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯನ್ನು ಮಧ್ಯದಲ್ಲಿಟ್ಟು ಫೋಟೋ ತೆಗೆಯಿರಿ.",
+    centre: "ಮುದ್ರಿತ ಹೆಸರು ಮತ್ತು ಶಕ್ತಿಯನ್ನು ಮಧ್ಯದಲ್ಲಿಟ್ಟು ಫೋಟೋ ತೆಗೆಯಿರಿ.",
     unavailable: "ಕ್ಯಾಮೆರಾ ಲಭ್ಯವಿಲ್ಲ. ಕ್ಯಾಮೆರಾ ಅನುಮತಿ ನೀಡಿ ಅಥವಾ ಫೋಟೋ ಆಯ್ಕೆ ಮಾಡಿ.",
     wait: "ಕ್ಯಾಮೆರಾ ಪೂರ್ವವೀಕ್ಷಣೆಗಾಗಿ ಕಾಯಿರಿ.",
     focus: "ಪಠ್ಯ ಸ್ಪಷ್ಟವಾಗಿದೆಯೇ ನೋಡಿ.",
@@ -117,7 +117,7 @@ export const scannerCopy = {
     starting: "ಕ್ಯಾಮೆರಾ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ…",
     textOnly: "ಪಠ್ಯ ಕಂಡುಬಂದಿದೆ. ಔಷಧಿ ಹುಡುಕಲು ಕೆಳಗೆ ಪದಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
     guide:
-      "ಮುದ್ರಿತ ಇಂಗ್ಲಿಷ್ ಪಠ್ಯವನ್ನು ಫ್ರೇಮ್‌ನಲ್ಲಿ ಇರಿಸಿ. ಫೋಟೋ ಮತ್ತು ಪೂರ್ಣ ಪಠ್ಯ ಈ ಸಾಧನದಲ್ಲೇ ಉಳಿಯುತ್ತವೆ.",
+      "ಮುದ್ರಿತ ಪಠ್ಯವನ್ನು ಫ್ರೇಮ್‌ನಲ್ಲಿ ಇರಿಸಿ. ಫೋಟೋ ಮತ್ತು ಪೂರ್ಣ ಪಠ್ಯ ಈ ಸಾಧನದಲ್ಲೇ ಉಳಿಯುತ್ತವೆ.",
     alternatives: "ಜೆನೆರಿಕ್ ಪರ್ಯಾಯಗಳು",
     review:
       "ಔಷಧ ಬದಲಿಸುವ ಮೊದಲು ಫಾರ್ಮಸಿಸ್ಟ್‌ರನ್ನು ಕೇಳಿ. ಇವು ಘಟಕ, ಶಕ್ತಿ ಮತ್ತು ಮಾತ್ರೆಯ ರೂಪವನ್ನು ಹೋಲಿಸುತ್ತವೆ.",

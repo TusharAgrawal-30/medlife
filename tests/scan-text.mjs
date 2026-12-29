@@ -64,7 +64,7 @@ try {
   for (const word of ["Velora", "Syrup"])
     await words.getByRole("button", { name: word, exact: true }).click();
   assert.equal(
-    await page.locator(".scanText output").innerText(),
+    await page.locator(".scanText input").inputValue(),
     "Velora Syrup",
   );
   assert.ok(
