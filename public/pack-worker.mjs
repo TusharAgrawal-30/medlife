@@ -24,9 +24,11 @@ async function weights(name) {
 // On higher-memory devices the two independent views can run concurrently.
 // Share the downloaded assets by structured clone, never a second download.
 let helper;
+let helperReady;
 function stopHelper() {
   helper?.terminate();
   helper = undefined;
+  helperReady = undefined;
 }
 
 function fullView(image) {
@@ -54,6 +56,18 @@ function fullView(image) {
 
 let model;
 async function loadModel(shared) {
+  if (
+    !shared &&
+    navigator.hardwareConcurrency >= 4 &&
+    navigator.deviceMemory >= 8
+  ) {
+    try {
+      helper = new Worker(self.location.href, { type: "module" });
+      helper.onerror = stopHelper;
+    } catch {
+      stopHelper();
+    }
+  }
   const [[det, rec, charactersDictionary, runtime], ort, { PaddleOcrService }] =
     await Promise.all([
       shared ??
@@ -66,21 +80,30 @@ async function loadModel(shared) {
       import("./ocr/ort.wasm.min.mjs"),
       import("./ocr/paddle.mjs"),
     ]);
-  if (
-    !shared &&
-    navigator.hardwareConcurrency >= 4 &&
-    navigator.deviceMemory >= 8
-  ) {
-    try {
-      helper = new Worker(self.location.href, { type: "module" });
-      helper.onerror = stopHelper;
-      helper.postMessage({
-        type: "prepare",
-        shared: [det, rec, charactersDictionary, runtime],
-      });
-    } catch {
-      stopHelper();
-    }
+  if (helper) {
+    // Let the nested worker finish initialization before a synchronous WASM
+    // pass can block its startup. Fall back to one engine on failure.
+    const worker = helper;
+    helperReady = new Promise((resolve) => {
+      const finish = (ready) => {
+        clearTimeout(timer);
+        worker.onmessage = worker.onmessageerror = null;
+        worker.onerror = stopHelper;
+        if (!ready) stopHelper();
+        resolve();
+      };
+      const timer = setTimeout(() => finish(false), 2000);
+      worker.onerror = worker.onmessageerror = () => finish(false);
+      worker.onmessage = ({ data }) => finish(data.ready);
+      try {
+        worker.postMessage({
+          type: "prepare",
+          shared: [det, rec, charactersDictionary, runtime],
+        });
+      } catch {
+        finish(false);
+      }
+    });
   }
   ort.env.logLevel = "error";
   ort.env.wasm.numThreads = 1;
@@ -101,9 +124,10 @@ async function loadModel(shared) {
 // Only retain model sessions. All pixel buffers and OCR output are per message.
 self.onmessage = async ({ data }) => {
   if (data.type === "prepare") {
-    // A scan can join this promise. Only image messages get a reply.
+    // Only the nested worker acknowledges preparation.
     try {
       await (model ??= loadModel(data.shared));
+      if (data.shared) self.postMessage({ ready: true });
     } catch {
       stopHelper();
       if (data.shared) self.postMessage({ error: true });
@@ -118,6 +142,7 @@ self.onmessage = async ({ data }) => {
       return;
     }
     const engine = await (model ??= loadModel());
+    await helperReady;
     const parallel = fullView(data);
     const tight = await engine.recognize(data, {
       detection: { unclipRatio: 1.12, maxSideLength: 736 },
@@ -130,6 +155,8 @@ self.onmessage = async ({ data }) => {
       tight.every(
         (r) => r.confidence > 0.97 && r.box.height >= 36 && r.text.trim(),
       );
+    if (data.reportProgress && tight.length > 8)
+      self.postMessage({ progress: true });
     if (clear && parallel) stopHelper();
     const full = clear
       ? []

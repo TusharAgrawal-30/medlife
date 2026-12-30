@@ -490,12 +490,28 @@ export class ScanSession {
       const result = await new Promise<Region[][]>((resolve, reject) => {
         this.cancel = () =>
           reject(new DOMException("Scan cancelled", "AbortError"));
-        timer = window.setTimeout(() => reject(Error("OCR timeout")), 45000);
+        const timeout = () => reject(Error("OCR timeout"));
+        timer = window.setTimeout(timeout, 45000);
+        let extended = false;
         worker.onerror = reject;
         worker.onmessageerror = reject;
-        worker.onmessage = ({ data }) =>
-          data.error ? reject(Error(data.error)) : resolve(data.result);
-        worker.postMessage({ width, height, data }, [data.buffer]);
+        worker.onmessage = ({ data }) => {
+          // A dense first pass can finish near the deadline. Allow one
+          // more window for the remaining views instead of restarting OCR.
+          if (data.progress) {
+            if (!extended) {
+              extended = true;
+              clearTimeout(timer);
+              timer = window.setTimeout(timeout, 45000);
+            }
+            return;
+          }
+          if (data.error) reject(Error(data.error));
+          else resolve(data.result);
+        };
+        worker.postMessage({ width, height, data, reportProgress: true }, [
+          data.buffer,
+        ]);
       });
       this.idle = window.setTimeout(() => this.dispose(), 60000);
       return result;
