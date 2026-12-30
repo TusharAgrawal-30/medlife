@@ -7,11 +7,17 @@ try {
   const base = process.env.TEST_URL || "http://localhost:3218";
   // A missing catalogue must not suppress or change the OCR transcript.
   await page.route("**/api/india/labels", (r) => r.abort());
-  await page.goto(base + "/medicines", { waitUntil: "networkidle" });
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "connection", {
+      value: { saveData: true, effectiveType: "4g", downlink: 10 },
+    }),
+  );
   const requests = [];
   page.on("request", (r) =>
     requests.push([r.method(), r.url(), r.postData()?.length]),
   );
+  await page.goto(base + "/medicines", { waitUntil: "networkidle" });
+  assert.ok(!requests.some(([, url]) => url.includes("pack-worker.mjs")));
   const words = page.locator(".scanWords");
   const bytes = await page.evaluate(() => {
     const c = document.createElement("canvas");
@@ -36,8 +42,8 @@ try {
   // Start the real picker with no image selected. All three downloads must
   // begin before selection, and recognition must reuse that same worker.
   const assets = [
-    "/models/PP-OCRv5_mobile_det.onnx",
-    "/models/en_PP-OCRv5_mobile_rec.onnx",
+    "/ocr/PP-OCRv5_mobile_det.onnx.packed",
+    "/ocr/en_PP-OCRv5_mobile_rec.onnx.packed",
     "/ocr/ort-wasm-simd-threaded.wasm",
   ];
   const [chooser] = await Promise.all([

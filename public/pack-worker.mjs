@@ -1,24 +1,90 @@
-import * as ort from "./ocr/ort.wasm.min.mjs";
-import { PaddleOcrService } from "./ocr/paddle.mjs";
+import { restore } from "./model-bytes.mjs";
 
-ort.env.logLevel = "error";
-ort.env.wasm.numThreads = 1;
-ort.env.wasm.wasmPaths = new URL("./ocr/", self.location.href).href;
 async function asset(name, directory = "/models/") {
   const response = await fetch(directory + name);
   if (!response.ok) throw Error("Missing model asset");
   return name.endsWith(".json") ? response.json() : response.arrayBuffer();
 }
 
+async function weights(name) {
+  if (typeof DecompressionStream !== "undefined") {
+    try {
+      const response = await fetch("/ocr/" + name + ".packed");
+      if (!response.ok || !response.body) throw Error("Missing packed model");
+      const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+      const packed = await new Response(stream).arrayBuffer();
+      return restore(new Uint8Array(packed)).buffer;
+    } catch {
+      // Older deployments and browsers can still load the original ONNX.
+    }
+  }
+  return asset(name);
+}
+
+// On higher-memory devices the two independent views can run concurrently.
+// Share the downloaded assets by structured clone, never a second download.
+let helper;
+function stopHelper() {
+  helper?.terminate();
+  helper = undefined;
+}
+
+function fullView(image) {
+  const worker = helper;
+  if (!worker) return;
+  return new Promise((resolve) => {
+    const fail = () => {
+      stopHelper();
+      resolve(null);
+    };
+    worker.onerror = worker.onmessageerror = fail;
+    worker.onmessage = ({ data }) => {
+      worker.onmessage = worker.onmessageerror = null;
+      worker.onerror = stopHelper;
+      if (data.error) fail();
+      else resolve(data.result);
+    };
+    try {
+      worker.postMessage({ type: "full", image });
+    } catch {
+      fail();
+    }
+  });
+}
+
 let model;
-async function loadModel() {
-  // Otherwise ONNX Runtime starts its download only after both models arrive.
-  const [det, rec, charactersDictionary, runtime] = await Promise.all([
-    asset("PP-OCRv5_mobile_det.onnx"),
-    asset("en_PP-OCRv5_mobile_rec.onnx"),
-    asset("characters.json"),
-    asset("ort-wasm-simd-threaded.wasm", "/ocr/"),
-  ]);
+async function loadModel(shared) {
+  const [[det, rec, charactersDictionary, runtime], ort, { PaddleOcrService }] =
+    await Promise.all([
+      shared ??
+        Promise.all([
+          weights("PP-OCRv5_mobile_det.onnx"),
+          weights("en_PP-OCRv5_mobile_rec.onnx"),
+          asset("characters.json"),
+          asset("ort-wasm-simd-threaded.wasm", "/ocr/"),
+        ]),
+      import("./ocr/ort.wasm.min.mjs"),
+      import("./ocr/paddle.mjs"),
+    ]);
+  if (
+    !shared &&
+    navigator.hardwareConcurrency >= 4 &&
+    navigator.deviceMemory >= 8
+  ) {
+    try {
+      helper = new Worker(self.location.href, { type: "module" });
+      helper.onerror = stopHelper;
+      helper.postMessage({
+        type: "prepare",
+        shared: [det, rec, charactersDictionary, runtime],
+      });
+    } catch {
+      stopHelper();
+    }
+  }
+  ort.env.logLevel = "error";
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = new URL("./ocr/", self.location.href).href;
   ort.env.wasm.wasmBinary = runtime;
   try {
     return await PaddleOcrService.createInstance({
@@ -37,14 +103,22 @@ self.onmessage = async ({ data }) => {
   if (data.type === "prepare") {
     // A scan can join this promise. Only image messages get a reply.
     try {
-      await (model ??= loadModel());
+      await (model ??= loadModel(data.shared));
     } catch {
+      stopHelper();
+      if (data.shared) self.postMessage({ error: true });
       model = undefined;
     }
     return;
   }
   try {
+    if (data.type === "full") {
+      const engine = await model;
+      self.postMessage({ result: await engine.recognize(data.image) });
+      return;
+    }
     const engine = await (model ??= loadModel());
+    const parallel = fullView(data);
     const tight = await engine.recognize(data, {
       detection: { unclipRatio: 1.12, maxSideLength: 736 },
     });
@@ -56,7 +130,11 @@ self.onmessage = async ({ data }) => {
       tight.every(
         (r) => r.confidence > 0.97 && r.box.height >= 36 && r.text.trim(),
       );
-    const result = [clear ? [] : await engine.recognize(data), tight];
+    if (clear && parallel) stopHelper();
+    const full = clear
+      ? []
+      : ((await parallel) ?? (await engine.recognize(data)));
+    const result = [full, tight];
     // Side panels on bottles often print the name vertically.
     const { width, height } = data;
     // Skip a third inference when both views agree on a horizontal

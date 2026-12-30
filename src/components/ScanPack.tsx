@@ -53,6 +53,38 @@ export function ScanPack({
       session.dispose();
     };
   }, [session]);
+  const controls = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Only warm a visible search scanner on a fast connection. Keep
+    // data-saving, slow and unknown networks on explicit user intent.
+    const connection = (
+      navigator as Navigator & {
+        connection?: {
+          saveData?: boolean;
+          effectiveType?: string;
+          downlink?: number;
+        };
+      }
+    ).connection;
+    if (
+      !searchOnly ||
+      script !== "eng" ||
+      !controls.current ||
+      !connection ||
+      connection.saveData ||
+      connection.effectiveType !== "4g" ||
+      (connection.downlink ?? 0) < 5 ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting || document.hidden) return;
+      observer.disconnect();
+      session.prepare();
+    });
+    observer.observe(controls.current);
+    return () => observer.disconnect();
+  }, [searchOnly, script, session]);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<ScannerKey | "">("");
@@ -360,7 +392,7 @@ export function ScanPack({
         aria-label={copy.captured}
         style={{ maxWidth: "100%", maxHeight: "45vh" }}
       />
-      <div className="row">
+      <div className="row" ref={controls}>
         {mode === "idle" && (
           <>
             <button
